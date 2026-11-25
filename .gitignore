@@ -1,0 +1,7 @@
+.env
+node_modules/
+data/
+coverage/
+*.sqlite*
+.wrangler/
+!src/infrastructure/storage/

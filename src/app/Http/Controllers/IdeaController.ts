@@ -4,7 +4,9 @@ import { BasePolicy, type PolicyUser } from '../../../core/BasePolicy';
 import { BaseResource } from '../../../core/BaseResource';
 import type { Idea } from '../../../database/schema/ideas';
 import type { AppEnv } from '../../../env';
-import { IdeaService, type IdeaWithTags } from '../../Services/IdeaService';
+import { IdeaService, type IdeaWithDetails } from '../../Services/IdeaService';
+import { IdeaFieldService } from '../../Services/IdeaFieldService';
+import type { FieldUpdates } from '../Requests/FieldRequests';
 import { ScriptService } from '../../Services/ScriptService';
 import type {
     CreateScriptDto,
@@ -36,10 +38,11 @@ class IdeaPolicy extends BasePolicy<Idea> {
     }
 }
 
-class IdeaResource extends BaseResource<IdeaWithTags> {
+class IdeaResource extends BaseResource<IdeaWithDetails> {
     toJSON() {
-        const { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags } = this.raw;
-        return { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags };
+        const { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags, fields } =
+            this.raw;
+        return { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags, fields };
     }
 }
 
@@ -62,6 +65,15 @@ export class IdeaController extends BaseCrudController<IdeaService> {
         return c.json(
             this.toResource(await service.setTags(idea.id, tagIds), this.resourceContext(c)),
         );
+    };
+
+    updateFields = async (c: Context<AppEnv>) => {
+        const service = this.getService(c);
+        const idea = await service.findOrFail(this.id(c));
+        await this.authorize(c, 'update', idea);
+        const { values } = this.validated<{ values: FieldUpdates }>(c);
+        await new IdeaFieldService(this.container(c).db, this.userId(c)).set(idea.id, values);
+        return c.json(this.toResource(await service.show(idea.id), this.resourceContext(c)));
     };
 
     private async scripts(c: Context<AppEnv>, action: 'show' | 'update') {

@@ -117,6 +117,90 @@ it('manages private tags and filters ideas without affecting the count or other 
     expect(await (await request(`/ideas/${ideaId}`, owner)).json()).toMatchObject({ tags: [] });
 });
 
+it('stores typed custom fields and filters ideas by ranges and values', async () => {
+    const owner = await register('Owner');
+    const other = await register('Other');
+    const ideaId = await createIdea(owner, 'Луна');
+    const second = await createIdea(owner, 'Море');
+    const create = async (token: string, name: string, kind: string, options?: string[]) => {
+        const response = await request('/fields', token, 'POST', { name, kind, options });
+        expect(response.status).toBe(201);
+        return (await response.json()).id as number;
+    };
+    const duration = await create(owner, 'Длительность', 'number');
+    const ready = await create(owner, 'Готово', 'boolean');
+    const note = await create(owner, 'Формат', 'text');
+    const deadline = await create(owner, 'Дата', 'date');
+    const actor = await create(owner, 'Диктор', 'select', ['Маша', 'Олег']);
+    const reference = await create(owner, 'Референс', 'link');
+    const privateField = await create(other, 'Чужое поле', 'text');
+    expect((await request(`/fields/${duration}`, other, 'PATCH', { name: 'Чужое' })).status).toBe(
+        404,
+    );
+
+    const values = (id: number, entries: [number, string | number | boolean | null][]) =>
+        request(`/ideas/${id}/fields`, owner, 'PUT', {
+            values: entries.map(([fieldId, value]) => ({ fieldId, value })),
+        });
+    const set = await values(ideaId, [
+        [duration, 90],
+        [ready, false],
+        [note, 'Научная фантастика'],
+        [deadline, '2026-12-04'],
+        [actor, 'Маша'],
+        [reference, 'https://example.com/Storyboard'],
+    ]);
+    expect(set.status).toBe(200);
+    expect(await set.json()).toMatchObject({
+        fields: {
+            [duration]: 90,
+            [ready]: false,
+            [actor]: 'Маша',
+            [reference]: 'https://example.com/Storyboard',
+        },
+    });
+    expect(
+        (
+            await values(second, [
+                [duration, 150],
+                [ready, true],
+                [deadline, '2026-12-22'],
+            ])
+        ).status,
+    ).toBe(200);
+    expect(
+        (
+            await values(ideaId, [
+                [duration, 22],
+                [actor, 'Петя'],
+            ])
+        ).status,
+    ).toBe(422);
+    expect((await values(ideaId, [[deadline, '2026-02-30']])).status).toBe(422);
+    expect((await values(ideaId, [[privateField, 'Недоступно']])).status).toBe(404);
+    expect((await request(`/ideas?fieldId=${privateField}`, owner)).status).toBe(404);
+
+    async function match(id: number, filter: Record<string, string>) {
+        const query = new URLSearchParams({ fieldId: String(id), ...filter });
+        const response = await request('/ideas?' + query, owner);
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({ data: [{ id: ideaId }], meta: { total: 1 } });
+    }
+    await match(duration, { fieldMin: '89', fieldMax: '91' });
+    await match(deadline, { fieldMin: '2026-12-01', fieldMax: '2026-12-05' });
+    await match(note, { fieldValue: 'ФАНТАСТИКА' });
+    await match(ready, { fieldValue: 'false' });
+    await match(actor, { fieldValue: 'Маша' });
+    await match(reference, { fieldValue: 'storyboard' });
+    expect((await values(ideaId, [[reference, 'javascript:alert(1)']])).status).toBe(422);
+    expect((await values(ideaId, [[reference, 'https://']])).status).toBe(422);
+    expect((await values(ideaId, [[ready, null]])).status).toBe(200);
+    expect((await request(`/fields/${actor}`, owner, 'DELETE')).status).toBe(204);
+    const reloaded = (await (await request(`/ideas/${ideaId}`, owner)).json()).fields;
+    expect(reloaded).not.toHaveProperty(String(ready));
+    expect(reloaded).not.toHaveProperty(String(actor));
+});
+
 it('blocks stale script writes and restores a version with a backup of the current draft', async () => {
     const owner = await register('Owner');
     const stranger = await register('Stranger');

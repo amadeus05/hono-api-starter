@@ -6,6 +6,8 @@ import { AuthController } from '../app/Http/Controllers/AuthController';
 import { MediaController } from '../app/Http/Controllers/MediaController';
 import { UserController } from '../app/Http/Controllers/UserController';
 import { TagController } from '../app/Http/Controllers/TagController';
+import { FieldController } from '../app/Http/Controllers/FieldController';
+import { FieldRenameSchema, FieldWriteSchema } from '../app/Http/Requests/FieldRequests';
 import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
 import {
     LoginSchema,
@@ -25,6 +27,7 @@ export function createApiRoutes(config: Config) {
     const users = new UserController();
     const media = new MediaController();
     const tags = new TagController();
+    const fields = new FieldController();
 
     api.use('/auth/*', bodyLimit({ maxSize: 16 * 1024 }));
     if (config.AUTH_PROVIDERS.includes('password')) {
@@ -43,6 +46,12 @@ export function createApiRoutes(config: Config) {
     authRoutes.post('/tags', tagBody, validate(TagSchema), tags.store);
     authRoutes.patch('/tags/:id', tagBody, validate(UpdateTagSchema), tags.update);
     authRoutes.delete('/tags/:id', tags.delete);
+    authRoutes.use('/fields/*', jwtAuth);
+    const fieldBody = bodyLimit({ maxSize: 32 * 1024 });
+    authRoutes.get('/fields', fields.index);
+    authRoutes.post('/fields', fieldBody, validate(FieldWriteSchema), fields.store);
+    authRoutes.patch('/fields/:id', fieldBody, validate(FieldRenameSchema), fields.update);
+    authRoutes.delete('/fields/:id', fields.delete);
     authRoutes.get('/users/me', users.me);
     authRoutes.use('/media/*', jwtAuth);
     authRoutes.post(

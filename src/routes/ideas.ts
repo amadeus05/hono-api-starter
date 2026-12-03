@@ -16,6 +16,7 @@ import {
 } from '../app/Http/Requests/IdeaRequests';
 import { registerApiResource } from '../core/resource';
 import { validate } from '../core/validate';
+import { IdeaFieldsSchema } from '../app/Http/Requests/FieldRequests';
 import type { AppEnv } from '../env';
 
 export function createIdeaRoutes() {
@@ -39,6 +40,12 @@ export function createIdeaRoutes() {
     routes.get(scripts, ideas.listScripts);
     routes.post(scripts, scriptBody, validate(CreateScriptSchema), ideas.createScript);
     routes.put('/:id/tags', smallBody, validate(IdeaTagsSchema), ideas.updateTags);
+    routes.put(
+        '/:id/fields',
+        bodyLimit({ maxSize: 640 * 1024 }),
+        validate(IdeaFieldsSchema),
+        ideas.updateFields,
+    );
     routes.get(variant, variantParams, ideas.showScript);
     routes.patch(
         variant,

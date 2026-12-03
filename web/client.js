@@ -48,6 +48,11 @@ export function liveClient(token) {
         updateTag: (id, body) => write(`/tags/${id}`, 'PATCH', body),
         deleteTag: (id) => write(`/tags/${id}`, 'DELETE'),
         setIdeaTags: (id, tagIds) => write(`${idea(id)}/tags`, 'PUT', { tagIds }),
+        fields: () => get('/fields'),
+        createField: (body) => write('/fields', 'POST', body),
+        renameField: (id, name) => write(`/fields/${id}`, 'PATCH', { name }),
+        deleteField: (id) => write(`/fields/${id}`, 'DELETE'),
+        setIdeaFields: (id, values) => write(`${idea(id)}/fields`, 'PUT', { values }),
         scripts: (id) => get(scripts(id)),
         createScript: (id, body) => write(scripts(id), 'POST', body),
         script: (id, sid) => get(script(id, sid)),
@@ -122,8 +127,17 @@ export function demoClient() {
         [2, [3]],
         [6, [2]],
     ]);
-    const withTags = (idea) => ({
+    const fieldCatalog = [
+        { id: 1, name: 'Длительность, сек', kind: 'number', options: [] },
+        { id: 2, name: 'Диктор', kind: 'select', options: ['Маша', 'Саша'] },
+    ];
+    const fieldValues = new Map([
+        [1, { 1: 90, 2: 'Маша' }],
+        [2, { 1: 120 }],
+    ]);
+    const presentIdea = (idea) => ({
         ...idea,
+        fields: { ...fieldValues.get(idea.id) },
         tags: tags
             .filter((tag) => assignments.get(idea.id)?.includes(tag.id))
             .map((tag) => ({ ...tag })),
@@ -136,6 +150,32 @@ export function demoClient() {
         if (tags.some((tag) => tag.id !== id && normalize(tag.name) === normalize(name))) {
             throw new ApiError(409, { code: 'TAG_NAME_CONFLICT' });
         }
+    }
+    function validateFieldName(name, id) {
+        if (!name.trim()) throw new ApiError(422, { message: 'Введи название поля.' });
+        if (
+            fieldCatalog.some(
+                (field) => field.id !== id && normalize(field.name) === normalize(name),
+            )
+        ) {
+            throw new ApiError(409, { code: 'FIELD_NAME_CONFLICT' });
+        }
+    }
+
+    function matchesField(item, { fieldId, fieldValue, fieldMin, fieldMax }) {
+        if (!fieldId) return true;
+        const value = item.fields[fieldId];
+        if (value === undefined) return false;
+        const field = find(fieldCatalog, fieldId);
+        if (fieldValue !== undefined)
+            return field.kind === 'text' || field.kind === 'link'
+                ? normalize(value).includes(normalize(fieldValue))
+                : String(value) === fieldValue;
+        const boundary = (text) => (field.kind === 'number' ? Number(text) : text);
+        return (
+            (fieldMin === undefined || value >= boundary(fieldMin)) &&
+            (fieldMax === undefined || value <= boundary(fieldMax))
+        );
     }
     function find(items, id) {
         const item = items.find((item) => item.id === id);
@@ -172,6 +212,10 @@ export function demoClient() {
             search = '',
             status,
             tagId,
+            fieldId,
+            fieldValue,
+            fieldMin,
+            fieldMax,
             sort_by: order,
             sort_direction: direction,
             page,
@@ -179,11 +223,12 @@ export function demoClient() {
         }) {
             const term = normalize(search);
             const data = ideas
-                .map(withTags)
+                .map(presentIdea)
                 .filter(
                     (item) =>
                         (!status || item.status === status) &&
                         (!tagId || item.tags.some((tag) => tag.id === tagId)) &&
+                        matchesField(item, { fieldId, fieldValue, fieldMin, fieldMax }) &&
                         [item.workingTitle, item.premise, ...item.tags.map((tag) => tag.name)].some(
                             (value) => normalize(value).includes(term),
                         ),
@@ -199,7 +244,7 @@ export function demoClient() {
             };
         },
         async idea(id) {
-            return withTags(find(ideas, id));
+            return presentIdea(find(ideas, id));
         },
         async createIdea(body) {
             const item = {
@@ -212,14 +257,15 @@ export function demoClient() {
                 updatedAt: now(),
             };
             ideas.push(item);
-            return withTags(item);
+            return presentIdea(item);
         },
         async updateIdea(id, body) {
-            return withTags(Object.assign(find(ideas, id), body, { updatedAt: now() }));
+            return presentIdea(Object.assign(find(ideas, id), body, { updatedAt: now() }));
         },
         async deleteIdea(id) {
             ideas.splice(ideas.indexOf(find(ideas, id)), 1);
             assignments.delete(id);
+            fieldValues.delete(id);
         },
         async tags() {
             return {
@@ -246,7 +292,54 @@ export function demoClient() {
             const idea = find(ideas, id);
             tagIds.forEach((id) => find(tags, id));
             assignments.set(id, [...new Set(tagIds)]);
-            return withTags(idea);
+            return presentIdea(idea);
+        },
+        async fields() {
+            return { data: structuredClone(fieldCatalog) };
+        },
+        async createField({ name, kind, options }) {
+            validateFieldName(name);
+            if (
+                kind === 'select' &&
+                (!options.length || new Set(options.map(normalize)).size !== options.length)
+            ) {
+                throw new ApiError(422, { message: 'Добавь варианты выбора без повторов.' });
+            }
+            const field = { id: nextId++, name: name.trim(), kind, options };
+            fieldCatalog.push(field);
+            return structuredClone(field);
+        },
+        async renameField(id, name) {
+            validateFieldName(name, id);
+            return structuredClone(Object.assign(find(fieldCatalog, id), { name: name.trim() }));
+        },
+        async deleteField(id) {
+            fieldCatalog.splice(fieldCatalog.indexOf(find(fieldCatalog, id)), 1);
+            for (const values of fieldValues.values()) delete values[id];
+        },
+        async setIdeaFields(id, updates) {
+            const idea = find(ideas, id);
+            const values = { ...fieldValues.get(id) };
+            for (const { fieldId, value } of updates) {
+                const field = find(fieldCatalog, fieldId);
+                if (value === null) delete values[fieldId];
+                else {
+                    if (field.kind === 'select' && !field.options.includes(value)) {
+                        throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
+                    }
+                    if (
+                        field.kind === 'link' &&
+                        (typeof value !== 'string' ||
+                            !/^https?:\/\//i.test(value) ||
+                            !URL.canParse(value))
+                    ) {
+                        throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
+                    }
+                    values[fieldId] = value;
+                }
+            }
+            fieldValues.set(id, values);
+            return presentIdea(idea);
         },
         async scripts(id) {
             return { data: structuredClone(scripts.filter((item) => item.ideaId === id)) };

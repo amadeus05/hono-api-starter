@@ -11,15 +11,30 @@ export const CreateIdeaSchema = z.object({
 
 export const UpdateIdeaSchema = CreateIdeaSchema.partial();
 
-export const IdeaQuerySchema = z.object({
-    search: z.string().trim().max(100).optional(),
-    status: z.enum(ideaStatuses).optional(),
-    page: z.coerce.number().int().min(1).max(1_000_000).optional(),
-    perPage: z.coerce.number().int().min(1).max(100).optional(),
-    tagId: z.coerce.number().int().positive().safe().optional(),
-    sort_by: z.enum(['updatedAt', 'createdAt', 'workingTitle']).default('updatedAt'),
-    sort_direction: z.enum(['asc', 'desc']).default('desc'),
-});
+export const IdeaQuerySchema = z
+    .object({
+        search: z.string().trim().max(100).optional(),
+        status: z.enum(ideaStatuses).optional(),
+        page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+        perPage: z.coerce.number().int().min(1).max(100).optional(),
+        tagId: z.coerce.number().int().positive().safe().optional(),
+        fieldId: z.coerce.number().int().positive().safe().optional(),
+        fieldValue: z.string().trim().min(1).max(1_000).optional(),
+        fieldMin: z.string().trim().min(1).max(50).optional(),
+        fieldMax: z.string().trim().min(1).max(50).optional(),
+        sort_by: z.enum(['updatedAt', 'createdAt', 'workingTitle']).default('updatedAt'),
+        sort_direction: z.enum(['asc', 'desc']).default('desc'),
+    })
+    .refine(
+        ({ fieldId, fieldValue, fieldMin, fieldMax }) =>
+            (fieldId !== undefined ||
+                (fieldValue === undefined && fieldMin === undefined && fieldMax === undefined)) &&
+            (fieldValue === undefined || (fieldMin === undefined && fieldMax === undefined)),
+        {
+            message: 'Choose a field and provide either an exact value or a range',
+            path: ['fieldId'],
+        },
+    );
 
 export const TagSchema = z.object({
     name: z.string().trim().min(1).max(40),

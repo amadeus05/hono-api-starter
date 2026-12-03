@@ -1,14 +1,21 @@
-import { and, eq, exists, inArray, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import { BaseCrudService, type AnySqliteDatabase } from '../../core/BaseCrudService';
 import { ideas, type Idea } from '../../database/schema/ideas';
+import type { FieldValue } from '../../database/schema/customFields';
 import { ideaTags, tags, type Tag } from '../../database/schema/tags';
 import type { CreateIdeaDto, IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { normalizeTag, tagColumns } from './TagService';
+import { IdeaFieldService } from './IdeaFieldService';
 
-export type IdeaWithTags = Idea & { tags: Tag[] };
+export type IdeaWithDetails = Idea & { tags: Tag[]; fields: Record<number, FieldValue> };
 
-export class IdeaService extends BaseCrudService<typeof ideas, Idea, CreateIdeaDto, IdeaWithTags> {
+export class IdeaService extends BaseCrudService<
+    typeof ideas,
+    Idea,
+    CreateIdeaDto,
+    IdeaWithDetails
+> {
     constructor(
         db: AnySqliteDatabase,
         private readonly ownerId: number,
@@ -20,8 +27,19 @@ export class IdeaService extends BaseCrudService<typeof ideas, Idea, CreateIdeaD
         return eq(ideas.ownerId, this.ownerId);
     }
 
-    protected override buildFilters({ status, search, tagId }: Partial<IdeaQuery>) {
+    override async index(params: Partial<IdeaQuery>) {
+        const fieldFilter = await new IdeaFieldService(this.db, this.ownerId).filter(params);
+        return super.index({ ...params, fieldFilter });
+    }
+
+    protected override buildFilters({
+        status,
+        search,
+        tagId,
+        fieldFilter,
+    }: Partial<IdeaQuery> & { fieldFilter?: SQL }) {
         const filters = [];
+        if (fieldFilter) filters.push(fieldFilter);
         if (status) filters.push(eq(ideas.status, status));
         if (tagId) {
             filters.push(
@@ -52,19 +70,20 @@ export class IdeaService extends BaseCrudService<typeof ideas, Idea, CreateIdeaD
             .innerJoin(tags, and(eq(tags.id, ideaTags.tagId), eq(tags.ownerId, this.ownerId)));
     }
 
-    protected override async loadDetails(items: Idea[]): Promise<IdeaWithTags[]> {
+    protected override async loadDetails(items: Idea[]): Promise<IdeaWithDetails[]> {
         if (!items.length) return [];
-        const tagged = await this.tagQuery()
-            .where(
-                inArray(
-                    ideaTags.ideaId,
-                    items.map(({ id }) => id),
-                ),
-            )
-            .orderBy(tags.normalizedName);
+        const ids = items.map(({ id }) => id);
+        const [tagged, fieldValues] = await Promise.all([
+            this.tagQuery().where(inArray(ideaTags.ideaId, ids)).orderBy(tags.normalizedName),
+            new IdeaFieldService(this.db, this.ownerId).list(ids),
+        ]);
         const byIdea = new Map(items.map(({ id }) => [id, [] as Tag[]]));
         for (const { ideaId, ...tag } of tagged) byIdea.get(ideaId)?.push(tag);
-        return items.map((idea) => ({ ...idea, tags: byIdea.get(idea.id) ?? [] }));
+        return items.map((idea) => ({
+            ...idea,
+            tags: byIdea.get(idea.id) ?? [],
+            fields: fieldValues.get(idea.id) ?? {},
+        }));
     }
 
     async setTags(ideaId: number, tagIds: number[]) {

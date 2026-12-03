@@ -1,5 +1,6 @@
 import { ApiError, demoClient, liveClient, request, stages } from './client.js';
 import { icon } from './icons.js';
+import { createFieldUI, fieldSummary } from './fields.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -13,6 +14,7 @@ const demo = demoClient();
 let client = demo;
 let user = null;
 let idea = null;
+let fieldDefinitions = [];
 let variants = [];
 let editor = null;
 let history = [];
@@ -31,6 +33,7 @@ const filters = {
     search: '',
     status: '',
     tag: null,
+    field: null,
     order: 'updatedAt',
     page: 1,
     perPage: 15,
@@ -73,6 +76,9 @@ const stage = (status) =>
 const formatDate = (value) => date.format(new Date(value)).replace('.', '');
 
 function message(error) {
+    if (error?.data?.code === 'FIELD_NAME_CONFLICT') return 'Поле с таким названием уже есть.';
+    if (error?.data?.code === 'INVALID_FIELD_VALUE')
+        return 'Значение не подходит для выбранного поля.';
     if (error?.data?.code === 'TAG_NAME_CONFLICT') return 'Тег с таким названием уже есть.';
     if (error instanceof ApiError && error.status === 401)
         return 'Сессия недействительна. Войдите снова.';
@@ -108,6 +114,7 @@ function shell() {
             <nav class="navigation"><p class="nav-title">Рабочее пространство</p>
                 ${navigation.slice(0, 1).map(navButton).join('')}
                 <button type="button" class="nav-link" data-action="manage-tags">${icon('tag', 19)}<span>Теги</span></button>
+                <button type="button" class="nav-link" data-action="manage-fields">${icon('layers', 19)}<span>Кастомные поля</span></button>
                 <p class="nav-title stages-label">Этапы</p>
                 ${navigation.slice(1).map(navButton).join('')}
             </nav>
@@ -153,6 +160,7 @@ function library() {
             <div class="section-heading">
                 <div class="section-title"><h2 id="library-title">${filters.search ? 'Результаты поиска' : filters.status ? stages[filters.status] : 'Все идеи'}</h2><span id="idea-count" class="count" hidden></span></div>
                 <div class="library-controls">
+                    ${button('filter-fields', filters.field ? escape(filters.field.name) : 'Поле', 'layers', `tag-filter ${filters.field ? 'tag-filter-active' : 'secondary'}`)}
                     ${button('filter-tags', filters.tag ? escape(filters.tag.name) : 'Тег', 'tag', `tag-filter ${filters.tag ? 'tag-filter-active' : 'secondary'}`)}
                     <div class="sort-picker">
                         <button type="button" class="sort-control" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-options" aria-labelledby="sort-label sort-value">
@@ -246,6 +254,7 @@ async function refreshLibrary() {
         sort_direction: filters.order === 'workingTitle' ? 'asc' : 'desc',
         ...(filters.status && { status: filters.status }),
         ...(filters.tag && { tagId: filters.tag.id }),
+        ...filters.field?.query,
         ...(filters.search.trim() && { search: filters.search.trim() }),
     };
     region.setAttribute('aria-busy', 'true');
@@ -267,7 +276,7 @@ async function refreshLibrary() {
               : 'Все идеи';
         if (!data.length) {
             region.innerHTML =
-                filters.search || filters.status || filters.tag
+                filters.search || filters.status || filters.tag || filters.field
                     ? empty(
                           'Идей пока нет',
                           'Попробуй изменить запрос или открыть все идеи.',
@@ -309,7 +318,9 @@ function details() {
         <div class="tag-chips idea-tags" aria-label="Теги идеи">
             ${(idea.tags || []).map(tagChip).join('')}
             ${button('assign-tags', idea.tags?.length ? 'Изменить теги' : 'Добавить теги', 'tag', 'secondary')}
+            ${button('idea-fields', 'Поля идеи', 'layers', 'secondary')}
         </div>
+        ${fieldSummary(fieldDefinitions, idea.fields || {}, escape)}
         <div class="detail-workspace ${historyOpen && editor ? 'with-history' : ''}">
             <section class="variants" aria-label="Варианты сценария">
                 <div class="variant-heading"><h2>Сценарии</h2><button class="icon-button" data-action="new-script" aria-label="Добавить сценарий" title="Добавить сценарий">${icon('plus', 18)}</button></div>
@@ -453,6 +464,7 @@ async function viewLibrary(status = filters.status, clearSearch = false) {
     if (clearSearch) {
         filters.search = '';
         filters.tag = null;
+        filters.field = null;
     }
     render();
 }
@@ -460,9 +472,14 @@ async function viewLibrary(status = filters.status, clearSearch = false) {
 async function openIdea(id) {
     if (!(await readyToLeave())) return;
     const stamp = ++loadId;
-    const [item, scripts] = await Promise.all([client.idea(id), client.scripts(id)]);
+    const [item, scripts, fields] = await Promise.all([
+        client.idea(id),
+        client.scripts(id),
+        client.fields(),
+    ]);
     if (stamp !== loadId) return;
     idea = item;
+    fieldDefinitions = fields.data;
     variants = scripts.data;
     editor = variants.length ? newEditor(variants[0]) : null;
     historyOpen = false;
@@ -962,7 +979,43 @@ async function logout() {
     await viewLibrary('', true);
 }
 
+const fieldUI = createFieldUI({
+    dialog,
+    showDialog,
+    closeDialog,
+    escape,
+    getClient: () => client,
+    notify,
+    updateCatalog(definitions) {
+        const changed = JSON.stringify(definitions) !== JSON.stringify(fieldDefinitions);
+        fieldDefinitions = definitions;
+        if (filters.field) {
+            const field = definitions.find(({ id }) => id === filters.field.id);
+            if (field) filters.field.name = field.name;
+            else {
+                filters.field = null;
+                filters.page = 1;
+            }
+        }
+        if (changed) render();
+    },
+    applyFilter(filter) {
+        filters.field = filter;
+        filters.page = 1;
+        render();
+        document.querySelector('[data-action=filter-fields]').focus();
+    },
+});
+
 const actions = {
+    'manage-fields': () => fieldUI.catalog(),
+    'idea-fields': () =>
+        fieldUI.values(idea, (updated) => {
+            idea = updated;
+            render();
+            notify('Поля сохранены');
+        }),
+    'filter-fields': () => fieldUI.filter(filters.field),
     'manage-tags': () => manageTags(),
     'assign-tags': () => manageTags(idea),
     'filter-tags': filterTags,

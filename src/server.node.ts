@@ -1,4 +1,6 @@
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { readConfig } from './config';
 import { Container } from './core/container';
@@ -13,6 +15,12 @@ const config = readConfig(process.env);
 const database = await openDatabase(config.DATABASE_URL);
 const container = new Container(database.db, config);
 const app = createApp(container);
+const web = fileURLToPath(new URL('../web/', import.meta.url));
+app.get('/', serveStatic({ path: './index.html', root: web }));
+app.get(
+    '/workspace/*',
+    serveStatic({ root: web, rewriteRequestPath: (path) => path.replace(/^\/workspace/, '') }),
+);
 
 const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, (info) => {
     console.info(`Starter listening on http://${config.HOST}:${info.port}`);

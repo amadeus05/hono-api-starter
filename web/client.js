@@ -52,7 +52,8 @@ export function liveClient(token) {
         createField: (body) => write('/fields', 'POST', body),
         renameField: (id, name) => write(`/fields/${id}`, 'PATCH', { name }),
         deleteField: (id) => write(`/fields/${id}`, 'DELETE'),
-        setIdeaFields: (id, values) => write(`${idea(id)}/fields`, 'PUT', { values }),
+        setIdeaFields: (id, values, newFields = [], edits = {}) =>
+            write(`${idea(id)}/fields`, 'PUT', { values, newFields, ...edits }),
         scripts: (id) => get(scripts(id)),
         createScript: (id, body) => write(scripts(id), 'POST', body),
         script: (id, sid) => get(script(id, sid)),
@@ -151,15 +152,22 @@ export function demoClient() {
             throw new ApiError(409, { code: 'TAG_NAME_CONFLICT' });
         }
     }
-    function validateFieldName(name, id) {
+    function validateFieldName(name, id, catalog = fieldCatalog) {
         if (!name.trim()) throw new ApiError(422, { message: 'Введи название поля.' });
-        if (
-            fieldCatalog.some(
-                (field) => field.id !== id && normalize(field.name) === normalize(name),
-            )
-        ) {
+        if (catalog.some((field) => field.id !== id && normalize(field.name) === normalize(name))) {
             throw new ApiError(409, { code: 'FIELD_NAME_CONFLICT' });
         }
+    }
+
+    function prepareField({ name, kind, options }, id = nextId, catalog = fieldCatalog) {
+        validateFieldName(name, id, catalog);
+        if (
+            kind === 'select' &&
+            (!options.length || new Set(options.map(normalize)).size !== options.length)
+        ) {
+            throw new ApiError(422, { message: 'Добавь варианты выбора без повторов.' });
+        }
+        return { id, name: name.trim(), kind, options };
     }
 
     function matchesField(item, { fieldId, fieldValue, fieldMin, fieldMax }) {
@@ -298,14 +306,8 @@ export function demoClient() {
             return { data: structuredClone(fieldCatalog) };
         },
         async createField({ name, kind, options }) {
-            validateFieldName(name);
-            if (
-                kind === 'select' &&
-                (!options.length || new Set(options.map(normalize)).size !== options.length)
-            ) {
-                throw new ApiError(422, { message: 'Добавь варианты выбора без повторов.' });
-            }
-            const field = { id: nextId++, name: name.trim(), kind, options };
+            const field = prepareField({ name, kind, options });
+            ++nextId;
             fieldCatalog.push(field);
             return structuredClone(field);
         },
@@ -317,12 +319,18 @@ export function demoClient() {
             fieldCatalog.splice(fieldCatalog.indexOf(find(fieldCatalog, id)), 1);
             for (const values of fieldValues.values()) delete values[id];
         },
-        async setIdeaFields(id, updates) {
+        async setIdeaFields(
+            id,
+            updates,
+            newFields = [],
+            { editedFields = [], deletedFieldIds = [] } = {},
+        ) {
             const idea = find(ideas, id);
             const values = { ...fieldValues.get(id) };
-            for (const { fieldId, value } of updates) {
-                const field = find(fieldCatalog, fieldId);
-                if (value === null) delete values[fieldId];
+            const catalog = fieldCatalog.filter((field) => !deletedFieldIds.includes(field.id));
+            for (const fieldId of deletedFieldIds) find(fieldCatalog, fieldId);
+            function setValue(field, value) {
+                if (value === null) delete values[field.id];
                 else {
                     if (field.kind === 'select' && !field.options.includes(value)) {
                         throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
@@ -335,10 +343,37 @@ export function demoClient() {
                     ) {
                         throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
                     }
-                    values[fieldId] = value;
+                    values[field.id] = value;
                 }
             }
+            for (const { fieldId, value } of updates) setValue(find(catalog, fieldId), value);
+            for (const { fieldId, definition, value } of editedFields) {
+                const old = find(catalog, fieldId);
+                const field = prepareField(definition, fieldId, catalog);
+                for (const [otherId, otherValues] of fieldValues) {
+                    if (otherId === id || !Object.hasOwn(otherValues, fieldId)) continue;
+                    if (
+                        old.kind !== field.kind ||
+                        (field.kind === 'select' && !field.options.includes(otherValues[fieldId]))
+                    ) {
+                        throw new ApiError(409, { code: 'FIELD_IN_USE' });
+                    }
+                }
+                setValue(field, value);
+                catalog[catalog.indexOf(old)] = field;
+            }
+            let added = 0;
+            for (const { definition, value } of newFields) {
+                const field = prepareField(definition, nextId + added++, catalog);
+                setValue(field, value);
+                catalog.push(field);
+            }
+            fieldCatalog.splice(0, fieldCatalog.length, ...catalog);
+            nextId += added;
             fieldValues.set(id, values);
+            for (const fieldId of deletedFieldIds) {
+                for (const stored of fieldValues.values()) delete stored[fieldId];
+            }
             return presentIdea(idea);
         },
         async scripts(id) {

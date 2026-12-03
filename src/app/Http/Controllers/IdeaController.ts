@@ -6,7 +6,7 @@ import type { Idea } from '../../../database/schema/ideas';
 import type { AppEnv } from '../../../env';
 import { IdeaService, type IdeaWithDetails } from '../../Services/IdeaService';
 import { IdeaFieldService } from '../../Services/IdeaFieldService';
-import type { FieldUpdates } from '../Requests/FieldRequests';
+import type { IdeaFieldChanges } from '../Requests/FieldRequests';
 import { ScriptService } from '../../Services/ScriptService';
 import type {
     CreateScriptDto,
@@ -71,8 +71,8 @@ export class IdeaController extends BaseCrudController<IdeaService> {
         const service = this.getService(c);
         const idea = await service.findOrFail(this.id(c));
         await this.authorize(c, 'update', idea);
-        const { values } = this.validated<{ values: FieldUpdates }>(c);
-        await new IdeaFieldService(this.container(c).db, this.userId(c)).set(idea.id, values);
+        const changes = this.validated<IdeaFieldChanges>(c);
+        await new IdeaFieldService(this.container(c).db, this.userId(c)).set(idea.id, changes);
         return c.json(this.toResource(await service.show(idea.id), this.resourceContext(c)));
     };
 

@@ -8,27 +8,25 @@ const kinds = {
     select: 'Список',
     link: 'Ссылка',
 };
+const propertyIcons = {
+    text: 'pen',
+    number: 'hash',
+    date: 'calendar',
+    boolean: 'check',
+    select: 'list',
+    link: 'link',
+};
 
 const booleanOptions = [
     ['true', 'Да'],
     ['false', 'Нет'],
 ];
-const displayValue = (value) => (typeof value === 'boolean' ? (value ? 'Да' : 'Нет') : value);
-
-export function fieldSummary(fields, values, escape) {
-    const filled = fields.filter(({ id }) => Object.hasOwn(values, id));
-    if (!filled.length) return '';
-    return `<dl class="field-summary">${filled
-        .map((field) => {
-            const value = escape(displayValue(values[field.id]));
-            const link = field.kind === 'link' && /^https?:\/\//i.test(values[field.id]);
-            const content = link
-                ? `<a href="${value}" target="_blank" rel="noopener noreferrer">${value}</a>`
-                : value;
-            return `<div><dt>${escape(field.name)}</dt><dd>${content}</dd></div>`;
-        })
-        .join('')}</dl>`;
-}
+const maxNewFields = 12;
+const readOptions = (text = '') =>
+    text
+        .split(/\r?\n/)
+        .map((item) => item.trim())
+        .filter(Boolean);
 
 export function createFieldUI({
     dialog,
@@ -40,6 +38,8 @@ export function createFieldUI({
     applyFilter,
     notify,
 }) {
+    const showPanel = (title, body, options) =>
+        showDialog(title, body, { ...options, side: 'right' });
     function onClick(selector, callback) {
         dialog.querySelectorAll(selector).forEach((control) =>
             control.addEventListener('click', () => {
@@ -70,7 +70,13 @@ export function createFieldUI({
         const label =
             name === 'fieldMin' || name === 'fieldMax' ? '' : `aria-label="${escape(field.name)}"`;
         const type = field.kind === 'link' ? (name === 'fieldValue' ? 'text' : 'url') : field.kind;
-        return `<input name="${name}" type="${type}" ${label} ${field.kind === 'number' ? 'step="any"' : ''} ${type === 'url' ? 'placeholder="https://…"' : ''} maxlength="1000" value="${escape(value ?? '')}" />`;
+        const placeholder =
+            type === 'url'
+                ? 'https://…'
+                : name.startsWith('field-') && type !== 'date'
+                  ? 'Не заполнено'
+                  : '';
+        return `<input name="${name}" type="${type}" ${label} ${field.kind === 'number' ? 'step="any"' : ''} ${placeholder ? `placeholder="${placeholder}"` : ''} maxlength="1000" value="${escape(value ?? '')}" />`;
     }
 
     function decode(field, input) {
@@ -89,7 +95,7 @@ export function createFieldUI({
 
     async function catalog(back) {
         const fields = await list();
-        showDialog(
+        showPanel(
             'Кастомные поля',
             fields.length
                 ? `<div class="tag-catalog">${fields
@@ -117,7 +123,7 @@ export function createFieldUI({
     }
 
     function definition(field, back) {
-        showDialog(
+        showPanel(
             field ? 'Переименовать поле' : 'Новое поле',
             `
             <label class="field">Название<input name="name" maxlength="50" required value="${escape(field?.name ?? '')}" placeholder="Например, длительность" /></label>
@@ -137,13 +143,7 @@ export function createFieldUI({
                     const api = getClient();
                     if (field) await api.renameField(field.id, name);
                     else {
-                        const choices =
-                            kind === 'select'
-                                ? options
-                                      .split(/\r?\n/)
-                                      .map((item) => item.trim())
-                                      .filter(Boolean)
-                                : [];
+                        const choices = kind === 'select' ? readOptions(options) : [];
                         if (kind === 'select' && !choices.length)
                             throw new Error('Добавь хотя бы один вариант выбора.');
                         await api.createField({ name, kind, options: choices });
@@ -163,7 +163,7 @@ export function createFieldUI({
             );
         onClick('[data-field-catalog]', () => catalog(back));
         onClick('[data-delete-field]', () => {
-            showDialog(
+            showPanel(
                 'Удалить поле?',
                 `<p>Поле «${escape(field.name)}» и его значения исчезнут из всех идей.</p>`,
                 {
@@ -179,41 +179,245 @@ export function createFieldUI({
         });
     }
 
-    async function values(idea, onSave, draft = idea.fields || {}) {
+    function readInlineFields(form) {
+        return [...dialog.querySelectorAll('[data-repeat-row]')].map(({ dataset }) => {
+            const prefix = `draft-${dataset.repeatRow}`;
+            const kind = form[`${prefix}-kind`];
+            const definition = {
+                name: form[`${prefix}-name`] || '',
+                kind,
+                options: kind === 'select' ? readOptions(form[`${prefix}-options`]) : [],
+            };
+            return {
+                ...(dataset.editField && { fieldId: Number(dataset.editField) }),
+                definition,
+                value: decode(definition, form[`${prefix}-value`]),
+            };
+        });
+    }
+
+    function bindRepeater() {
+        const addButton = dialog.querySelector('[data-add-field-row]');
+        const rows = dialog.querySelector('.field-repeater-rows');
+        let counter = 0;
+        const reflectLimit = () => {
+            addButton.disabled = rows.children.length >= maxNewFields;
+        };
+        function append(
+            draft = { definition: { name: '', kind: 'text', options: [] }, value: null },
+            target = rows,
+        ) {
+            if (target === rows && rows.children.length >= maxNewFields) return null;
+            const key = ++counter;
+            const prefix = `draft-${key}`;
+            const { definition, value, fieldId } = draft;
+            const heading = fieldId ? 'Редактирование поля' : 'Новое поле';
+            target.insertAdjacentHTML(
+                'beforeend',
+                `<section class="field-repeat-row" data-repeat-row="${key}" ${fieldId ? `data-edit-field="${fieldId}"` : ''} aria-label="${heading}">
+                <div class="field-repeat-heading"><strong>${heading}</strong>
+                    <button type="button" class="icon-button" data-remove-row aria-label="${fieldId ? 'Отменить редактирование' : 'Убрать строку'}">${icon('close', 16)}</button>
+                </div>
+                <div class="field-repeat-main">
+                    <label class="field"><span>Название</span><input name="${prefix}-name" value="${escape(definition.name)}" placeholder="Например, источник" maxlength="50" required /></label>
+                    <div class="field"><span>Тип</span>
+                        <input type="hidden" name="${prefix}-kind" value="${definition.kind}" />
+                        <details class="field-repeat-kind">
+                            <summary><span data-kind-label>${kinds[definition.kind]}</span>${icon('chevron', 15)}</summary>
+                            <div class="stage-options">${Object.entries(kinds)
+                                .map(
+                                    ([kind, label]) =>
+                                        `<button type="button" class="stage-option sort-option" data-repeat-kind="${kind}" aria-pressed="${kind === definition.kind}"><span>${label}</span>${icon(propertyIcons[kind], 16)}</button>`,
+                                )
+                                .join('')}</div>
+                        </details>
+                    </div>
+                </div>
+                <label class="field" data-repeat-options ${definition.kind === 'select' ? '' : 'hidden'}>Варианты<textarea name="${prefix}-options" rows="2" maxlength="2200" placeholder="Один вариант на строку">${escape(definition.options.join('\n'))}</textarea></label>
+                <div class="field" role="group" aria-labelledby="${prefix}-value-label">
+                    <span id="${prefix}-value-label">Значение</span><div class="field-repeat-value"></div>
+                </div>
+            </section>`,
+            );
+            const row = target.lastElementChild;
+            const kindInput = row.querySelector('[type=hidden]');
+            const kindMenu = row.querySelector('details');
+            const optionsField = row.querySelector('[data-repeat-options]');
+            const optionsInput = optionsField.querySelector('textarea');
+            const valueRegion = row.querySelector('.field-repeat-value');
+            const nameInput = row.querySelector('input[name$="-name"]');
+            function renderValue(value) {
+                const kind = kindInput.value;
+                const options =
+                    kind === 'select' ? [...new Set(readOptions(optionsInput.value))] : [];
+                const compatible = kind !== 'select' || options.includes(value);
+                valueRegion.innerHTML = valueInput(
+                    { name: 'Значение нового поля', kind, options },
+                    `${prefix}-value`,
+                    compatible ? value : null,
+                    'Пусто',
+                );
+            }
+            renderValue(value);
+            optionsInput.required = definition.kind === 'select';
+            optionsInput.addEventListener('input', () => {
+                const selected = valueRegion.querySelector(':checked')?.value;
+                renderValue(selected);
+            });
+            kindMenu.addEventListener('click', (event) => {
+                const choice = event.target.closest('[data-repeat-kind]');
+                if (!choice) return;
+                const kind = choice.dataset.repeatKind;
+                if (kind !== kindInput.value) {
+                    kindInput.value = kind;
+                    row.querySelector('[data-kind-label]').textContent = kinds[kind];
+                    kindMenu
+                        .querySelectorAll('[data-repeat-kind]')
+                        .forEach((option) =>
+                            option.setAttribute('aria-pressed', String(option === choice)),
+                        );
+                    optionsField.hidden = kind !== 'select';
+                    optionsInput.required = kind === 'select';
+                    renderValue(null);
+                }
+                kindMenu.open = false;
+                kindMenu.querySelector('summary').focus();
+            });
+            row.querySelector('[data-remove-row]').addEventListener('click', () => {
+                row.remove();
+                reflectLimit();
+                if (fieldId) {
+                    const item = target.closest('[data-property-id]');
+                    item.querySelector('[data-property-overview]').hidden = false;
+                    item.querySelector('[data-edit-property]').focus();
+                } else addButton.focus();
+            });
+            reflectLimit();
+            return nameInput;
+        }
+        addButton.addEventListener('click', () => append()?.focus());
+        return append;
+    }
+
+    function propertyItem(field, value) {
+        const label = escape(field.name);
+        const display = escape(typeof value === 'boolean' ? (value ? 'Да' : 'Нет') : value);
+        const preview = `<span class="property-value-text">${display}</span>`;
+        const content =
+            field.kind === 'link' && /^https?:\/\//i.test(value)
+                ? `<a class="field-saved-link" href="${escape(value)}" target="_blank" rel="noopener noreferrer">${preview}${icon('link', 14)}</a>`
+                : preview;
+        return `<div class="property-item" data-property-id="${field.id}">
+            <div class="property-row" data-property-overview>
+                <div class="property-copy">
+                    <div class="property-name">${label}</div>
+                    ${value === undefined || value === null || value === '' ? '' : `<div class="property-value" title="${display}">${content}</div>`}
+                </div>
+                <div class="property-actions">
+                    <button type="button" class="icon-button" data-edit-property title="Редактировать поле" aria-label="Редактировать поле ${label}">${icon('pen', 17)}</button>
+                    <button type="button" class="icon-button" data-delete-property title="Удалить поле" aria-label="Удалить поле ${label}">${icon('trash', 17)}</button>
+                </div>
+            </div>
+            <div class="property-edit" data-property-edit></div>
+            <div class="property-confirm" data-property-confirm hidden>
+                <p>Удалить «${label}» со всех идей после сохранения?</p>
+                <button type="button" class="button secondary" data-cancel-delete>Отмена</button>
+                <button type="button" class="button danger-text" data-confirm-delete>Удалить</button>
+            </div>
+            <div class="property-pending" data-property-pending hidden>
+                <span>«${label}» будет удалено</span>
+                <button type="button" class="button secondary" data-undo-delete>Вернуть</button>
+            </div>
+        </div>`;
+    }
+
+    function bindPropertyList(fields, current, append, drafts, deletedFieldIds) {
+        for (const field of fields) {
+            const item = dialog.querySelector(`[data-property-id="${field.id}"]`);
+            const overview = item.querySelector('[data-property-overview]');
+            const edit = item.querySelector('[data-property-edit]');
+            const confirm = item.querySelector('[data-property-confirm]');
+            const pending = item.querySelector('[data-property-pending]');
+            const remove = (enabled) => {
+                if (enabled) deletedFieldIds.add(field.id);
+                else deletedFieldIds.delete(field.id);
+                overview.hidden = enabled;
+                pending.hidden = !enabled;
+                confirm.hidden = true;
+            };
+            const stored = drafts.find(({ fieldId }) => fieldId === field.id);
+            if (deletedFieldIds.has(field.id)) remove(true);
+            else if (stored) {
+                overview.hidden = true;
+                append(stored, edit);
+            }
+            item.querySelector('[data-edit-property]').addEventListener('click', () => {
+                if (edit.childElementCount) return;
+                overview.hidden = true;
+                confirm.hidden = true;
+                append(
+                    { fieldId: field.id, definition: field, value: current[field.id] ?? null },
+                    edit,
+                )?.focus();
+            });
+            item.querySelector('[data-delete-property]').addEventListener('click', () => {
+                confirm.hidden = false;
+                confirm.querySelector('[data-cancel-delete]').focus();
+            });
+            item.querySelector('[data-cancel-delete]').addEventListener('click', () => {
+                confirm.hidden = true;
+                item.querySelector('[data-delete-property]').focus();
+            });
+            item.querySelector('[data-confirm-delete]').addEventListener('click', () => {
+                remove(true);
+                item.querySelector('[data-undo-delete]').focus();
+            });
+            item.querySelector('[data-undo-delete]').addEventListener('click', () => {
+                remove(false);
+                item.querySelector('[data-delete-property]').focus();
+            });
+        }
+    }
+
+    async function values(idea, onSave, drafts = [], deletedDrafts = []) {
         const fields = await list();
         const current = idea.fields || {};
-        showDialog(
+        const deletedFieldIds = new Set(
+            deletedDrafts.filter((id) => fields.some((field) => field.id === id)),
+        );
+        showPanel(
             'Поля идеи',
-            fields.length
-                ? fields
-                      .map(
-                          (field) =>
-                              `<fieldset class="field field-choice-group"><legend>${escape(field.name)}</legend>${valueInput(field, `field-${field.id}`, draft[field.id])}</fieldset>`,
-                      )
-                      .join('')
-                : '<p>Создай поле, чтобы добавить значение в карточку.</p>',
+            `<div class="field-repeater">
+                <button type="button" class="field-add-row" data-add-field-row>${icon('plus', 19)}<span>Добавить поле</span></button>
+                <div class="field-repeater-rows"></div>
+            </div>` +
+                (fields.length
+                    ? `<div class="property-list">${fields.map((field) => propertyItem(field, current[field.id])).join('')}</div>`
+                    : ''),
             {
                 footer: '<button type="button" class="button secondary" data-field-catalog>Настроить поля</button>',
-                submit: fields.length
-                    ? async (form) => {
-                          const updates = fields
-                              .map((field) => ({
-                                  fieldId: field.id,
-                                  value: decode(field, form[`field-${field.id}`]),
-                              }))
-                              .filter(({ fieldId, value }) => value !== (current[fieldId] ?? null));
-                          if (updates.length)
-                              onSave(await getClient().setIdeaFields(idea.id, updates));
-                      }
-                    : undefined,
+                submit: async (form) => {
+                    const inline = readInlineFields(form);
+                    const newFields = inline.filter(({ fieldId }) => !fieldId);
+                    const editedFields = inline.filter(({ fieldId }) => fieldId);
+                    if (inline.length || deletedFieldIds.size) {
+                        onSave(
+                            await getClient().setIdeaFields(idea.id, [], newFields, {
+                                editedFields,
+                                deletedFieldIds: [...deletedFieldIds],
+                            }),
+                        );
+                    }
+                },
             },
         );
+        const append = bindRepeater();
+        drafts.filter(({ fieldId }) => !fieldId).forEach((draft) => append(draft));
+        bindPropertyList(fields, current, append, drafts, deletedFieldIds);
         onClick('[data-field-catalog]', () => {
             const form = new FormData(dialog.querySelector('form'));
-            const changes = Object.fromEntries(
-                fields.map((field) => [field.id, decode(field, form.get(`field-${field.id}`))]),
-            );
-            return catalog(() => values(idea, onSave, changes));
+            const inline = readInlineFields(Object.fromEntries(form));
+            return catalog(() => values(idea, onSave, inline, [...deletedFieldIds]));
         });
     }
 

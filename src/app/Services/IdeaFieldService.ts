@@ -1,9 +1,14 @@
-import { and, eq, exists, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, gte, inArray, lte, ne, notInArray, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
-import { customFields, ideaFieldValues, type FieldValue } from '../../database/schema/customFields';
+import {
+    customFields,
+    ideaFieldValues,
+    type CustomField,
+    type FieldValue,
+} from '../../database/schema/customFields';
 import { ideas } from '../../database/schema/ideas';
-import type { FieldUpdates } from '../Http/Requests/FieldRequests';
+import type { FieldWriteDto, IdeaFieldChanges } from '../Http/Requests/FieldRequests';
 import type { IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { encodeFieldValue, fieldColumns, FieldService, normalizeFieldText } from './FieldService';
 
@@ -47,7 +52,10 @@ export class IdeaFieldService {
         return result;
     }
 
-    async set(ideaId: number, updates: FieldUpdates) {
+    async set(
+        ideaId: number,
+        { values: updates, newFields, editedFields, deletedFieldIds }: IdeaFieldChanges,
+    ) {
         await this.db.transaction(async (db) => {
             const [idea] = await db
                 .select({ id: ideas.id })
@@ -55,27 +63,42 @@ export class IdeaFieldService {
                 .where(and(eq(ideas.id, ideaId), eq(ideas.ownerId, this.ownerId)));
             if (!idea) throw AppException.resourceNotFound();
 
-            if (!updates.length) return;
-            const fields = await db
-                .select(fieldColumns)
-                .from(customFields)
-                .where(
-                    and(
-                        eq(customFields.ownerId, this.ownerId),
-                        inArray(
-                            customFields.id,
-                            updates.map(({ fieldId }) => fieldId),
-                        ),
-                    ),
-                );
+            const fields = updates.length
+                ? await db
+                      .select(fieldColumns)
+                      .from(customFields)
+                      .where(
+                          and(
+                              eq(customFields.ownerId, this.ownerId),
+                              inArray(
+                                  customFields.id,
+                                  updates.map(({ fieldId }) => fieldId),
+                              ),
+                          ),
+                      )
+                : [];
             const byId = new Map(fields.map((field) => [field.id, field]));
             const cleared: number[] = [];
             const changed: (typeof ideaFieldValues.$inferInsert)[] = [];
+            const record = (field: CustomField, value: FieldValue | null) => {
+                if (value === null) cleared.push(field.id);
+                else changed.push({ ideaId, fieldId: field.id, ...encodeFieldValue(field, value) });
+            };
             for (const { fieldId, value } of updates) {
                 const field = byId.get(fieldId);
                 if (!field) throw AppException.resourceNotFound();
-                if (value === null) cleared.push(fieldId);
-                else changed.push({ ideaId, fieldId, ...encodeFieldValue(field, value) });
+                record(field, value);
+            }
+            const catalog = new FieldService(db, this.ownerId);
+            for (const id of deletedFieldIds) await catalog.delete(id);
+            for (const { fieldId, definition, value } of editedFields) {
+                const field = await catalog.findOrFail(fieldId);
+                await this.checkDefinitionChange(db, ideaId, field, definition);
+                record(await catalog.update(fieldId, definition), value);
+            }
+            for (const { definition, value } of newFields) {
+                const field = await catalog.create(definition);
+                if (value !== null) record(field, value);
             }
             if (cleared.length) {
                 await db
@@ -101,6 +124,40 @@ export class IdeaFieldService {
                     });
             }
         });
+    }
+
+    private async checkDefinitionChange(
+        db: AnySqliteDatabase,
+        ideaId: number,
+        field: CustomField,
+        definition: FieldWriteDto,
+    ) {
+        const changesType = field.kind !== definition.kind;
+        if (!changesType && definition.kind !== 'select') return;
+        const [conflict] = await db
+            .select({ ideaId: ideaFieldValues.ideaId })
+            .from(ideaFieldValues)
+            .where(
+                and(
+                    eq(ideaFieldValues.fieldId, field.id),
+                    ne(ideaFieldValues.ideaId, ideaId),
+                    changesType
+                        ? undefined
+                        : notInArray(ideaFieldValues.textValue, definition.options),
+                ),
+            )
+            .limit(1);
+        if (conflict) {
+            throw new AppException(
+                'This change conflicts with values on other ideas',
+                409,
+                undefined,
+                {
+                    code: 'FIELD_IN_USE',
+                    params: { fieldId: field.id },
+                },
+            );
+        }
     }
 
     async filter({ fieldId, fieldValue, fieldMin, fieldMax }: Partial<IdeaQuery>) {

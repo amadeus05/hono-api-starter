@@ -100,7 +100,14 @@ export class FieldService {
     }
 
     async rename(id: number, name: string): Promise<CustomField> {
-        const normalizedName = normalizeFieldText(name);
+        return this.update(id, { name });
+    }
+
+    async update(
+        id: number,
+        dto: Pick<FieldWriteDto, 'name'> & Partial<FieldWriteDto>,
+    ): Promise<CustomField> {
+        const normalizedName = normalizeFieldText(dto.name);
         const duplicate = this.db
             .select({ id: customFields.id })
             .from(customFields)
@@ -113,7 +120,7 @@ export class FieldService {
             );
         const [field] = await this.db
             .update(customFields)
-            .set({ name, normalizedName })
+            .set({ ...dto, normalizedName })
             .where(and(this.scope(), eq(customFields.id, id), notExists(duplicate)))
             .returning(fieldColumns);
         if (field) return field;

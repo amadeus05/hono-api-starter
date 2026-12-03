@@ -4,6 +4,7 @@ import { fieldKinds } from '../../../database/schema/customFields';
 const name = z.string().trim().min(1).max(50);
 const fieldId = z.number().int().positive().safe();
 const option = z.string().trim().min(1).max(70);
+const fieldValue = z.union([z.string().max(1_000), z.number().finite(), z.boolean(), z.null()]);
 
 export const FieldWriteSchema = z
     .object({ name, kind: z.enum(fieldKinds), options: z.array(option).max(30).default([]) })
@@ -29,6 +30,7 @@ export const FieldWriteSchema = z
         }
     });
 export const FieldRenameSchema = z.object({ name });
+const inlineField = z.object({ definition: FieldWriteSchema, value: fieldValue.default(null) });
 
 export const IdeaFieldsSchema = z
     .object({
@@ -36,20 +38,26 @@ export const IdeaFieldsSchema = z
             .array(
                 z.object({
                     fieldId,
-                    value: z.union([
-                        z.string().max(1_000),
-                        z.number().finite(),
-                        z.boolean(),
-                        z.null(),
-                    ]),
+                    value: fieldValue,
                 }),
             )
             .max(100),
+        newFields: z.array(inlineField).max(12).default([]),
+        editedFields: z.array(inlineField.extend({ fieldId })).max(100).default([]),
+        deletedFieldIds: z.array(fieldId).max(100).default([]),
     })
-    .refine(({ values }) => new Set(values.map((entry) => entry.fieldId)).size === values.length, {
-        message: 'A field may only be supplied once',
-        path: ['values'],
-    });
+    .refine(
+        ({ values, editedFields, deletedFieldIds }) => {
+            const ids = [
+                ...values.map(({ fieldId }) => fieldId),
+                ...editedFields.map(({ fieldId }) => fieldId),
+                ...deletedFieldIds,
+            ];
+            return new Set(ids).size === ids.length;
+        },
+        { message: 'A field may only be supplied once', path: ['values'] },
+    );
 
 export type FieldWriteDto = z.infer<typeof FieldWriteSchema>;
 export type FieldUpdates = z.infer<typeof IdeaFieldsSchema>['values'];
+export type IdeaFieldChanges = z.infer<typeof IdeaFieldsSchema>;

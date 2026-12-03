@@ -201,6 +201,78 @@ it('stores typed custom fields and filters ideas by ranges and values', async ()
     expect(reloaded).not.toHaveProperty(String(actor));
 });
 
+it('saves inline field definitions and values together and rolls back the batch on conflicts', async () => {
+    const owner = await register('Owner');
+    const ideaId = await createIdea(owner, 'Луна');
+    const path = `/ideas/${ideaId}/fields`;
+    const result = await request(path, owner, 'PUT', {
+        values: [],
+        newFields: [
+            { definition: { name: 'Длительность', kind: 'number' }, value: 80 },
+            { definition: { name: 'Серия', kind: 'text' } },
+        ],
+    });
+    expect(result.status).toBe(200);
+    const { data: fields } = await (await request('/fields', owner)).json();
+    const [duration, series] = fields;
+    expect(fields).toHaveLength(2);
+    expect((await result.json()).fields).toEqual({ [duration.id]: 80 });
+    expect(series.name).toBe('Серия');
+
+    const rejected = await request(path, owner, 'PUT', {
+        values: [{ fieldId: duration.id, value: 120 }],
+        newFields: [
+            { definition: { name: 'Диктор', kind: 'text' }, value: 'Маша' },
+            { definition: { name: 'СЕРИЯ', kind: 'text' } },
+        ],
+    });
+    expect(rejected.status).toBe(409);
+    expect(await (await request('/fields', owner)).json()).toEqual({ data: fields });
+    expect((await (await request(`/ideas/${ideaId}`, owner)).json()).fields).toEqual({
+        [duration.id]: 80,
+    });
+
+    const second = await createIdea(owner, 'Марс');
+    expect(
+        (
+            await request(`/ideas/${second}/fields`, owner, 'PUT', {
+                values: [{ fieldId: duration.id, value: 33 }],
+            })
+        ).status,
+    ).toBe(200);
+    const conflict = await request(path, owner, 'PUT', {
+        values: [],
+        editedFields: [
+            {
+                fieldId: duration.id,
+                definition: { name: 'Время', kind: 'text' },
+                value: '80 секунд',
+            },
+        ],
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: 'FIELD_IN_USE' });
+    const updated = await request(path, owner, 'PUT', {
+        values: [],
+        editedFields: [
+            {
+                fieldId: duration.id,
+                definition: { name: 'Хронометраж', kind: 'number' },
+                value: 120,
+            },
+        ],
+        deletedFieldIds: [series.id],
+    });
+    expect(updated.status).toBe(200);
+    expect((await updated.json()).fields).toEqual({ [duration.id]: 120 });
+    expect((await (await request(`/ideas/${second}`, owner)).json()).fields).toEqual({
+        [duration.id]: 33,
+    });
+    expect(await (await request('/fields', owner)).json()).toMatchObject({
+        data: [{ id: duration.id, name: 'Хронометраж' }],
+    });
+});
+
 it('blocks stale script writes and restores a version with a backup of the current draft', async () => {
     const owner = await register('Owner');
     const stranger = await register('Stranger');

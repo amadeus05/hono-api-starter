@@ -1,6 +1,6 @@
 import { ApiError, demoClient, liveClient, request, stages } from './client.js';
 import { icon } from './icons.js';
-import { createFieldUI, fieldSummary } from './fields.js';
+import { createFieldUI } from './fields.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -14,7 +14,6 @@ const demo = demoClient();
 let client = demo;
 let user = null;
 let idea = null;
-let fieldDefinitions = [];
 let variants = [];
 let editor = null;
 let history = [];
@@ -56,7 +55,7 @@ const navigation = [
     ['producing', stages.producing, 'film'],
     ['published', stages.published, 'check'],
 ];
-const motifs = ['moon', 'orbit', 'wave', 'clock', 'layers', 'spark'];
+const motifs = ['bulb', 'orbit', 'wave', 'clock', 'layers', 'spark'];
 const escape = (value = '') =>
     String(value).replace(
         /[&<>"']/g,
@@ -77,6 +76,8 @@ const formatDate = (value) => date.format(new Date(value)).replace('.', '');
 
 function message(error) {
     if (error?.data?.code === 'FIELD_NAME_CONFLICT') return 'Поле с таким названием уже есть.';
+    if (error?.data?.code === 'FIELD_IN_USE')
+        return 'Поле используется в других идеях. Их значения должны подходить к новому типу или списку.';
     if (error?.data?.code === 'INVALID_FIELD_VALUE')
         return 'Значение не подходит для выбранного поля.';
     if (error?.data?.code === 'TAG_NAME_CONFLICT') return 'Тег с таким названием уже есть.';
@@ -311,16 +312,16 @@ function details() {
         ${button('library', 'Библиотека', 'back', 'back-button')}
         <div class="detail-heading">
             <span class="idea-symbol motif-${(idea.id - 1) % 6}">${icon(motifs[(idea.id - 1) % 6], 29)}</span>
-            <div class="detail-title">${stage(idea.status)}<h1>${escape(idea.workingTitle)}</h1><p>${escape(idea.premise || 'Добавь краткую задумку, чтобы к ней было проще вернуться.')}</p></div>
-            ${button('edit-idea', 'Редактировать', 'pen', 'secondary')}
+            <div class="detail-title">${stage(idea.status)}<h1>${escape(idea.workingTitle)}</h1><p>${escape(idea.premise || 'Добавь краткую задумку, чтобы к ней было проще вернуться.')}</p>
+                ${idea.tags?.length ? `<div class="tag-chips idea-tags" aria-label="Теги идеи">${idea.tags.map(tagChip).join('')}</div>` : ''}
+            </div>
+            <div class="detail-tools" aria-label="Действия с идеей">
+                ${button('assign-tags', 'Теги', 'tag', 'secondary detail-tool')}
+                ${button('idea-fields', 'Поля', 'layers', 'secondary detail-tool')}
+                ${button('edit-idea', 'Редактировать', 'pen', 'secondary detail-tool')}
+            </div>
         </div>
         ${idea.notes ? `<details class="idea-notes"><summary>Заметки</summary><p>${escape(idea.notes)}</p></details>` : ''}
-        <div class="tag-chips idea-tags" aria-label="Теги идеи">
-            ${(idea.tags || []).map(tagChip).join('')}
-            ${button('assign-tags', idea.tags?.length ? 'Изменить теги' : 'Добавить теги', 'tag', 'secondary')}
-            ${button('idea-fields', 'Поля идеи', 'layers', 'secondary')}
-        </div>
-        ${fieldSummary(fieldDefinitions, idea.fields || {}, escape)}
         <div class="detail-workspace ${historyOpen && editor ? 'with-history' : ''}">
             <section class="variants" aria-label="Варианты сценария">
                 <div class="variant-heading"><h2>Сценарии</h2><button class="icon-button" data-action="new-script" aria-label="Добавить сценарий" title="Добавить сценарий">${icon('plus', 18)}</button></div>
@@ -472,14 +473,9 @@ async function viewLibrary(status = filters.status, clearSearch = false) {
 async function openIdea(id) {
     if (!(await readyToLeave())) return;
     const stamp = ++loadId;
-    const [item, scripts, fields] = await Promise.all([
-        client.idea(id),
-        client.scripts(id),
-        client.fields(),
-    ]);
+    const [item, scripts] = await Promise.all([client.idea(id), client.scripts(id)]);
     if (stamp !== loadId) return;
     idea = item;
-    fieldDefinitions = fields.data;
     variants = scripts.data;
     editor = variants.length ? newEditor(variants[0]) : null;
     historyOpen = false;
@@ -514,10 +510,12 @@ function closeDialog() {
 function showDialog(
     title,
     body,
-    { submit, submitLabel = 'Сохранить', footer = '', wide = false } = {},
+    { submit, submitLabel = 'Сохранить', footer = '', wide = false, side } = {},
 ) {
     const revision = ++dialogRevision;
     dialog.classList.toggle('wide', wide);
+    if (side) dialog.dataset.side = side;
+    else delete dialog.dataset.side;
     dialog.innerHTML = `<form>
         <header class="dialog-heading"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Закрыть">${icon('close')}</button></header>
         <div class="dialog-body">${body}<p class="form-error" role="alert" hidden></p></div>
@@ -573,6 +571,7 @@ async function manageTags(target = null, selected = target?.tags?.map(({ id }) =
             ? `<div class="tag-catalog">${tagRows}</div>`
             : '<p>Здесь будут теги, которые можно использовать повторно.</p>',
         {
+            side: 'left',
             footer: '<button type="button" class="button secondary" data-new-tag>Создать тег</button>',
             submit: target
                 ? async (values) => {
@@ -619,6 +618,7 @@ function tagForm(tag, back) {
             .join('')}
         </fieldset>`,
         {
+            side: 'left',
             submitLabel: tag ? 'Сохранить тег' : 'Создать тег',
             footer: `<button type="button" class="button secondary" data-back-tags>К тегам</button>
             ${tag ? '<button type="button" class="button danger-text" data-delete-tag>Удалить</button>' : ''}`,
@@ -648,6 +648,7 @@ function tagForm(tag, back) {
             'Удалить тег?',
             `<p>«${escape(tag.name)}» исчезнет из справочника и со всех идей.</p>`,
             {
+                side: 'left',
                 submitLabel: 'Удалить тег',
                 submit: async () => {
                     await client.deleteTag(tag.id);
@@ -987,17 +988,15 @@ const fieldUI = createFieldUI({
     getClient: () => client,
     notify,
     updateCatalog(definitions) {
-        const changed = JSON.stringify(definitions) !== JSON.stringify(fieldDefinitions);
-        fieldDefinitions = definitions;
-        if (filters.field) {
-            const field = definitions.find(({ id }) => id === filters.field.id);
-            if (field) filters.field.name = field.name;
-            else {
-                filters.field = null;
-                filters.page = 1;
-            }
+        if (!filters.field) return;
+        const field = definitions.find(({ id }) => id === filters.field.id);
+        if (field?.name === filters.field.name) return;
+        if (field) filters.field.name = field.name;
+        else {
+            filters.field = null;
+            filters.page = 1;
         }
-        if (changed) render();
+        render();
     },
     applyFilter(filter) {
         filters.field = filter;

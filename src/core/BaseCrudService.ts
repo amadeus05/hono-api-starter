@@ -1,10 +1,16 @@
 import { sql, eq, and, desc, asc, gte, lte, isNull, getTableColumns, SQL } from 'drizzle-orm';
-import { SQLiteTable, SQLiteColumn, BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
+import {
+    SQLiteTable,
+    SQLiteColumn,
+    BaseSQLiteDatabase,
+    type AnySQLiteColumn,
+} from 'drizzle-orm/sqlite-core';
+import { AppException } from './AppException';
 
 export type AnySqliteDatabase = BaseSQLiteDatabase<any, any, any>;
 
 export type TableWithId = SQLiteTable & {
-    id: SQLiteColumn;
+    id: AnySQLiteColumn<{ data: number; notNull: true }>;
 };
 
 export type PaginatedResult<T> = {
@@ -17,13 +23,9 @@ export type PaginatedResult<T> = {
     };
 };
 
-export interface ShowOptions {
-    withRelations?: boolean;
-}
-
 export abstract class BaseCrudService<
     TTable extends TableWithId,
-    TSelect = TTable['$inferSelect'],
+    TSelect extends { id: number } = TTable['$inferSelect'] & { id: number },
     TInsert = TTable['$inferInsert'],
     TResult = TSelect,
 > {
@@ -44,6 +46,19 @@ export abstract class BaseCrudService<
         protected readonly db: AnySqliteDatabase,
         protected readonly table: TTable,
     ) {}
+
+    protected scope(): SQL | undefined {
+        return undefined;
+    }
+
+    private visibleScope() {
+        const { deletedAt } = getTableColumns(this.table);
+        return and(this.scope(), deletedAt ? isNull(deletedAt) : undefined);
+    }
+
+    protected whereForId(id: number) {
+        return and(eq(this.table.id, id), this.visibleScope());
+    }
 
     /**
      * Базовые фильтры из коробки: диапазон дат (?from_date=... & ?to_date=...)
@@ -130,7 +145,7 @@ export abstract class BaseCrudService<
         const customFilters = this.buildFilters(params);
         const allFilters = [...defaultFilters, ...customFilters];
 
-        const whereClause = allFilters.length > 0 ? and(...allFilters) : undefined;
+        const whereClause = and(this.visibleScope(), ...allFilters);
         const orderByClause = this.buildOrderBy(params);
 
         // 1. Считаем общее кол-во записей с учётом фильтров
@@ -167,57 +182,47 @@ export abstract class BaseCrudService<
         };
     }
 
-    show(id: number, options: { withRelations: false }): Promise<TSelect>;
-    show(id: number, options?: { withRelations?: true }): Promise<TResult>;
-    show(id: number, options: ShowOptions): Promise<TSelect | TResult>;
-    async show(id: number, options: ShowOptions = {}): Promise<TSelect | TResult> {
-        const columns = getTableColumns(this.table);
-        const conditions: SQL[] = [eq(this.table.id, id)];
+    async findOrFail(id: number): Promise<TSelect> {
+        const [item] = await this.db.select().from(this.table).where(this.whereForId(id));
+        if (!item) throw AppException.resourceNotFound();
+        return item as TSelect;
+    }
 
-        // Если у таблицы есть колонка deletedAt (мягкое удаление), исключаем удаленные записи
-        if (Object.prototype.hasOwnProperty.call(columns, 'deletedAt')) {
-            conditions.push(isNull((columns as any).deletedAt));
-        }
-
-        const [item] = await this.db
-            .select()
-            .from(this.table)
-            .where(and(...conditions));
-
-        if (!item) {
-            const err = new Error('ModelNotFound');
-            (err as any).status = 404;
-            throw err;
-        }
-
-        if (options.withRelations === false) return item as TSelect;
-
-        const [enriched] = await this.loadDetails([item as TSelect]);
+    async details(entity: TSelect): Promise<TResult> {
+        const [enriched] = await this.loadDetails([entity]);
         return enriched;
+    }
+
+    async show(id: number): Promise<TResult> {
+        return this.details(await this.findOrFail(id));
     }
 
     async store(dto: TInsert): Promise<TResult> {
         const [created] = await this.db
             .insert(this.table)
             .values(dto as any)
-            .returning();
+            .returning({ id: this.table.id });
 
         return this.show(created.id);
     }
 
-    async update(id: number, dto: Partial<TInsert>): Promise<TResult> {
-        if (Object.keys(dto).length > 0) {
-            await this.db
-                .update(this.table)
-                .set(dto as any)
-                .where(eq(this.table.id, id));
-        }
+    async update(entity: TSelect, dto: Partial<TInsert>): Promise<TResult> {
+        if (Object.values(dto).every((value) => value === undefined)) return this.show(entity.id);
 
-        return this.show(id);
+        const [updated] = await this.db
+            .update(this.table)
+            .set(dto as any)
+            .where(this.whereForId(entity.id))
+            .returning({ id: this.table.id });
+        if (!updated) throw AppException.resourceNotFound();
+        return this.show(updated.id);
     }
 
-    async delete(id: number): Promise<void> {
-        await this.show(id);
-        await this.db.delete(this.table).where(eq(this.table.id, id));
+    async delete(entity: TSelect): Promise<void> {
+        const [deleted] = await this.db
+            .delete(this.table)
+            .where(this.whereForId(entity.id))
+            .returning({ id: this.table.id });
+        if (!deleted) throw AppException.resourceNotFound();
     }
 }

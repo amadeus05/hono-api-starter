@@ -28,6 +28,12 @@ export class AppException extends Error {
         return new AppException(message, 404);
     }
 
+    static resourceNotFound(): AppException {
+        return new AppException('Resource not found', 404, undefined, {
+            code: 'RESOURCE_NOT_FOUND',
+        });
+    }
+
     static unprocessable(message: string, errors?: Record<string, string[]>): AppException {
         return new AppException(message, 422, errors);
     }

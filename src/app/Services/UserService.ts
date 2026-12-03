@@ -1,4 +1,4 @@
-import { eq, like, type SQL } from 'drizzle-orm';
+import { and, eq, like, ne, type SQL } from 'drizzle-orm';
 import { BaseCrudService } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { AppException } from '../../core/AppException';
@@ -41,24 +41,22 @@ export class UserService extends BaseCrudService<typeof users, User, NewUser, Us
         return items;
     }
 
-    async details(entity: User) {
-        const [user] = await this.loadDetails([entity]);
-        return user;
-    }
-
     async updateProfile(entity: User, { name, mediaId }: UpdateUserDto, uploaderId: number) {
-        if (mediaId === undefined && (name === undefined || name === entity.name)) {
-            return this.details(entity);
-        }
+        if (mediaId === undefined && name === undefined) return this.show(entity.id);
 
         const media = this.container.resolve(MediaService);
+        const nameChanged =
+            mediaId === undefined && name !== undefined ? ne(users.name, name) : undefined;
         const result = await this.db.transaction(async (db) => {
             const [user] = await db
                 .update(users)
                 .set({ name, updatedAt: new Date() })
-                .where(eq(users.id, entity.id))
+                .where(and(this.whereForId(entity.id), nameChanged))
                 .returning();
-            if (!user) throw AppException.notFound('User not found');
+            if (!user) {
+                if (nameChanged) return undefined;
+                throw AppException.resourceNotFound();
+            }
 
             const removed =
                 mediaId === undefined
@@ -72,15 +70,20 @@ export class UserService extends BaseCrudService<typeof users, User, NewUser, Us
             return { user, removed };
         });
 
+        if (!result) return this.show(entity.id);
         await media.removeFiles(result.removed);
         return this.details(result.user);
     }
 
-    override async delete(id: number): Promise<void> {
+    override async delete(entity: User): Promise<void> {
         const media = this.container.resolve(MediaService);
         const removed = await this.db.transaction(async (db) => {
-            await db.delete(users).where(eq(users.id, id));
-            return media.clearModel(db, 'users', id);
+            const [deleted] = await db
+                .delete(users)
+                .where(this.whereForId(entity.id))
+                .returning({ id: users.id });
+            if (!deleted) throw AppException.resourceNotFound();
+            return media.clearModel(db, 'users', deleted.id);
         });
         await media.removeFiles(removed);
     }

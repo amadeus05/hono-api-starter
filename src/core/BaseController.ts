@@ -19,9 +19,7 @@ export abstract class BaseController {
     protected id(c: Context<AppEnv>) {
         const id = Number(c.req.param('id'));
         if (!Number.isSafeInteger(id) || id <= 0) {
-            throw new AppException('Resource not found', 404, undefined, {
-                code: 'RESOURCE_NOT_FOUND',
-            });
+            throw AppException.resourceNotFound();
         }
         return id;
     }

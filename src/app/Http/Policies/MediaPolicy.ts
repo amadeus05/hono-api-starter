@@ -12,9 +12,7 @@ export class MediaPolicy {
             return item.customProperties.uploaderId === actor.id;
         }
         if (item.modelType !== 'users' || item.modelId === null) return false;
-        const owner = await this.container
-            .resolve(UserService)
-            .show(item.modelId, { withRelations: false });
+        const owner = await this.container.resolve(UserService).findOrFail(item.modelId);
         return new UserPolicy()[action](actor, owner);
     }
 }

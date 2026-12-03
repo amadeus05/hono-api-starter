@@ -5,6 +5,7 @@ import type { Config } from '../config';
 import { AuthController } from '../app/Http/Controllers/AuthController';
 import { MediaController } from '../app/Http/Controllers/MediaController';
 import { UserController } from '../app/Http/Controllers/UserController';
+import { TagController } from '../app/Http/Controllers/TagController';
 import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
 import {
     LoginSchema,
@@ -16,12 +17,14 @@ import { UpdateUserSchema } from '../app/Http/Requests/UserRequests';
 import { registerApiResource } from '../core/resource';
 import { validate } from '../core/validate';
 import { createIdeaRoutes } from './ideas';
+import { TagSchema, UpdateTagSchema } from '../app/Http/Requests/IdeaRequests';
 
 export function createApiRoutes(config: Config) {
     const api = new Hono<AppEnv>();
     const auth = new AuthController();
     const users = new UserController();
     const media = new MediaController();
+    const tags = new TagController();
 
     api.use('/auth/*', bodyLimit({ maxSize: 16 * 1024 }));
     if (config.AUTH_PROVIDERS.includes('password')) {
@@ -34,6 +37,12 @@ export function createApiRoutes(config: Config) {
 
     const authRoutes = new Hono<AppEnv>();
     authRoutes.use('/users/*', jwtAuth);
+    authRoutes.use('/tags/*', jwtAuth);
+    const tagBody = bodyLimit({ maxSize: 8 * 1024 });
+    authRoutes.get('/tags', tags.index);
+    authRoutes.post('/tags', tagBody, validate(TagSchema), tags.store);
+    authRoutes.patch('/tags/:id', tagBody, validate(UpdateTagSchema), tags.update);
+    authRoutes.delete('/tags/:id', tags.delete);
     authRoutes.get('/users/me', users.me);
     authRoutes.use('/media/*', jwtAuth);
     authRoutes.post(

@@ -754,6 +754,154 @@ h1 {
 .card-open {
     color: var(--accent-dark);
 }
+.tag-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.card-tags {
+    margin-top: 9px;
+}
+.idea-tags {
+    margin: -8px 0 16px;
+}
+.idea-tags .button,
+.tag-filter {
+    min-height: 35px;
+    padding: 5px 9px;
+    font-size: 0.79rem;
+}
+.tag-filter {
+    max-width: min(155px, 40vw);
+    overflow: hidden;
+}
+.tag-filter-active {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+.tag-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    max-width: 100%;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 800;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    color: #565363;
+    background: #efedf3;
+}
+.tag-chip > span {
+    width: 7px;
+    height: 7px;
+    flex: none;
+    border-radius: 50%;
+    background: currentColor;
+}
+.tag-violet {
+    color: #6236be;
+    background: #eee7ff;
+}
+.tag-blue {
+    color: #265999;
+    background: #e5effd;
+}
+.tag-green {
+    color: #1a6c4c;
+    background: #e4f5ec;
+}
+.tag-orange {
+    color: #8d4c24;
+    background: #fff0de;
+}
+.tag-pink {
+    color: #953862;
+    background: #fce7f0;
+}
+.tag-catalog {
+    display: grid;
+    gap: 5px;
+    max-height: 45dvh;
+    overflow: auto;
+    padding: 3px;
+}
+.tag-row,
+.tag-filter-choice {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 39px;
+    padding: 5px 8px;
+    background: #f8f7fb;
+    border-radius: 8px;
+}
+.tag-row .icon-button {
+    width: 29px;
+    height: 29px;
+}
+.tag-checkbox {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    cursor: pointer;
+    flex: 1;
+}
+.tag-checkbox input {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent);
+}
+.tag-filter-choice {
+    border: 1px solid var(--line);
+    text-align: start;
+}
+.tag-filter-choice:hover {
+    border-color: #dbccf8;
+    background: var(--accent-soft);
+}
+.tag-filter-choice > svg {
+    color: var(--accent);
+}
+.tag-colors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+    padding: 7px 0 0;
+    margin: 0;
+    border: 0;
+}
+.tag-colors legend {
+    font-size: 0.86rem;
+    font-weight: 800;
+}
+.color-option {
+    position: relative;
+    display: grid;
+    cursor: pointer;
+}
+.color-option input {
+    position: absolute;
+    opacity: 0;
+}
+.color-option .tag-chip {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+}
+.color-option .tag-chip > span {
+    width: 11px;
+    height: 11px;
+}
+.color-option input:checked + .tag-chip,
+.color-option input:focus-visible + .tag-chip {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
 .cards.as-list {
     grid-template-columns: 1fr;
     gap: 8px;
@@ -1529,6 +1677,7 @@ dialog::backdrop {
     }
     .library-controls {
         gap: 4px;
+        flex-wrap: wrap;
     }
     .tabs {
         gap: 3px;

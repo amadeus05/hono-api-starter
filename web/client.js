@@ -43,6 +43,11 @@ export function liveClient(token) {
         createIdea: (body) => write('/ideas', 'POST', body),
         updateIdea: (id, body) => write(idea(id), 'PATCH', body),
         deleteIdea: (id) => write(idea(id), 'DELETE'),
+        tags: () => get('/tags'),
+        createTag: (body) => write('/tags', 'POST', body),
+        updateTag: (id, body) => write(`/tags/${id}`, 'PATCH', body),
+        deleteTag: (id) => write(`/tags/${id}`, 'DELETE'),
+        setIdeaTags: (id, tagIds) => write(`${idea(id)}/tags`, 'PUT', { tagIds }),
         scripts: (id) => get(scripts(id)),
         createScript: (id, body) => write(scripts(id), 'POST', body),
         script: (id, sid) => get(script(id, sid)),
@@ -107,8 +112,31 @@ export function demoClient() {
         },
     ];
     const versions = [];
+    const tags = [
+        { id: 1, name: 'Космос', color: 'violet' },
+        { id: 2, name: 'Мистика', color: 'pink' },
+        { id: 3, name: 'Фантастика', color: 'blue' },
+    ];
+    const assignments = new Map([
+        [1, [1, 3]],
+        [2, [3]],
+        [6, [2]],
+    ]);
+    const withTags = (idea) => ({
+        ...idea,
+        tags: tags
+            .filter((tag) => assignments.get(idea.id)?.includes(tag.id))
+            .map((tag) => ({ ...tag })),
+    });
     let nextId = 7;
     const now = () => new Date().toISOString();
+    const normalize = (name) => name.trim().normalize('NFKC').toLowerCase();
+    function validateTag(name, id) {
+        if (!name.trim()) throw new ApiError(422, { message: 'Введи название тега.' });
+        if (tags.some((tag) => tag.id !== id && normalize(tag.name) === normalize(name))) {
+            throw new ApiError(409, { code: 'TAG_NAME_CONFLICT' });
+        }
+    }
     function find(items, id) {
         const item = items.find((item) => item.id === id);
         if (!item) throw new ApiError(404, { message: 'Запись не найдена.' });
@@ -143,18 +171,21 @@ export function demoClient() {
         async list({
             search = '',
             status,
+            tagId,
             sort_by: order,
             sort_direction: direction,
             page,
             perPage,
         }) {
-            const term = search.toLowerCase();
+            const term = normalize(search);
             const data = ideas
+                .map(withTags)
                 .filter(
                     (item) =>
                         (!status || item.status === status) &&
-                        [item.workingTitle, item.premise].some((value) =>
-                            value.toLowerCase().includes(term),
+                        (!tagId || item.tags.some((tag) => tag.id === tagId)) &&
+                        [item.workingTitle, item.premise, ...item.tags.map((tag) => tag.name)].some(
+                            (value) => normalize(value).includes(term),
                         ),
                 )
                 .sort(
@@ -168,7 +199,7 @@ export function demoClient() {
             };
         },
         async idea(id) {
-            return { ...find(ideas, id) };
+            return withTags(find(ideas, id));
         },
         async createIdea(body) {
             const item = {
@@ -181,13 +212,41 @@ export function demoClient() {
                 updatedAt: now(),
             };
             ideas.push(item);
-            return { ...item };
+            return withTags(item);
         },
         async updateIdea(id, body) {
-            return { ...Object.assign(find(ideas, id), body, { updatedAt: now() }) };
+            return withTags(Object.assign(find(ideas, id), body, { updatedAt: now() }));
         },
         async deleteIdea(id) {
             ideas.splice(ideas.indexOf(find(ideas, id)), 1);
+            assignments.delete(id);
+        },
+        async tags() {
+            return {
+                data: tags
+                    .map((tag) => ({ ...tag }))
+                    .sort((a, b) => a.name.localeCompare(b.name, 'ru')),
+            };
+        },
+        async createTag({ name, color }) {
+            validateTag(name);
+            const tag = { id: nextId++, name: name.trim(), color };
+            tags.push(tag);
+            return { ...tag };
+        },
+        async updateTag(id, { name, color }) {
+            const tag = find(tags, id);
+            validateTag(name, id);
+            return { ...Object.assign(tag, { name: name.trim(), color }) };
+        },
+        async deleteTag(id) {
+            tags.splice(tags.indexOf(find(tags, id)), 1);
+        },
+        async setIdeaTags(id, tagIds) {
+            const idea = find(ideas, id);
+            tagIds.forEach((id) => find(tags, id));
+            assignments.set(id, [...new Set(tagIds)]);
+            return withTags(idea);
         },
         async scripts(id) {
             return { data: structuredClone(scripts.filter((item) => item.ideaId === id)) };

@@ -4,7 +4,7 @@ import { BasePolicy, type PolicyUser } from '../../../core/BasePolicy';
 import { BaseResource } from '../../../core/BaseResource';
 import type { Idea } from '../../../database/schema/ideas';
 import type { AppEnv } from '../../../env';
-import { IdeaService } from '../../Services/IdeaService';
+import { IdeaService, type IdeaWithTags } from '../../Services/IdeaService';
 import { ScriptService } from '../../Services/ScriptService';
 import type {
     CreateScriptDto,
@@ -36,10 +36,10 @@ class IdeaPolicy extends BasePolicy<Idea> {
     }
 }
 
-class IdeaResource extends BaseResource<Idea> {
+class IdeaResource extends BaseResource<IdeaWithTags> {
     toJSON() {
-        const { id, workingTitle, premise, notes, status, createdAt, updatedAt } = this.raw;
-        return { id, workingTitle, premise, notes, status, createdAt, updatedAt };
+        const { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags } = this.raw;
+        return { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags };
     }
 }
 
@@ -53,6 +53,16 @@ export class IdeaController extends BaseCrudController<IdeaService> {
     protected getPolicy() {
         return new IdeaPolicy();
     }
+
+    updateTags = async (c: Context<AppEnv>) => {
+        const service = this.getService(c);
+        const idea = await service.findOrFail(this.id(c));
+        await this.authorize(c, 'update', idea);
+        const { tagIds } = this.validated<{ tagIds: number[] }>(c);
+        return c.json(
+            this.toResource(await service.setTags(idea.id, tagIds), this.resourceContext(c)),
+        );
+    };
 
     private async scripts(c: Context<AppEnv>, action: 'show' | 'update') {
         const idea = await this.getService(c).findOrFail(this.id(c));

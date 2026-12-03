@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ideaStatuses } from '../../../database/schema/ideas';
+import { tagColors } from '../../../database/schema/tags';
 
 export const CreateIdeaSchema = z.object({
     workingTitle: z.string().trim().min(1).max(200),
@@ -15,8 +16,21 @@ export const IdeaQuerySchema = z.object({
     status: z.enum(ideaStatuses).optional(),
     page: z.coerce.number().int().min(1).max(1_000_000).optional(),
     perPage: z.coerce.number().int().min(1).max(100).optional(),
+    tagId: z.coerce.number().int().positive().safe().optional(),
     sort_by: z.enum(['updatedAt', 'createdAt', 'workingTitle']).default('updatedAt'),
     sort_direction: z.enum(['asc', 'desc']).default('desc'),
+});
+
+export const TagSchema = z.object({
+    name: z.string().trim().min(1).max(40),
+    color: z.enum(tagColors).default('violet'),
+});
+export const UpdateTagSchema = TagSchema.partial().refine(
+    ({ name, color }) => name !== undefined || color !== undefined,
+    { message: 'Provide a tag name or color' },
+);
+export const IdeaTagsSchema = z.object({
+    tagIds: z.array(z.number().int().positive().safe()).max(50),
 });
 
 const label = z.string().trim().min(1).max(120);

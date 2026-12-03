@@ -64,6 +64,59 @@ it('creates private ideas and validates search, status, sorting, and pagination'
     expect((await (await request(`/ideas?${query}`, owner)).json()).meta.total).toBe(0);
 });
 
+it('manages private tags and filters ideas without affecting the count or other accounts', async () => {
+    const owner = await register('Owner');
+    const other = await register('Other');
+    const ideaId = await createIdea(owner, 'Лунная база', 'writing');
+    const otherIdea = await createIdea(other, 'Другая история', 'writing');
+    await createIdea(owner, 'Другая идея');
+
+    const tagResponse = await request('/tags', owner, 'POST', { name: 'Космос', color: 'blue' });
+    expect(tagResponse.status).toBe(201);
+    const tag = await tagResponse.json();
+    const duplicate = await request('/tags', owner, 'POST', { name: '  КОСМОС  ' });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({ code: 'TAG_NAME_CONFLICT' });
+    const otherTagResponse = await request('/tags', other, 'POST', { name: 'Космос' });
+    expect(otherTagResponse.status).toBe(201);
+    const otherTag = await otherTagResponse.json();
+    expect(await (await request('/tags', owner)).json()).toEqual({ data: [tag] });
+    expect((await request('/tags/' + tag.id, other, 'PATCH', { name: 'Чужой' })).status).toBe(404);
+
+    const path = `/ideas/${ideaId}/tags`;
+    expect(
+        (await request(`/ideas/${otherIdea}/tags`, owner, 'PUT', { tagIds: [tag.id] })).status,
+    ).toBe(404);
+    const assigned = await request(path, owner, 'PUT', { tagIds: [tag.id, tag.id] });
+    expect(await assigned.json()).toMatchObject({ tags: [tag] });
+    expect((await request(path, owner, 'PUT', { tagIds: [otherTag.id] })).status).toBe(404);
+
+    const query = new URLSearchParams({
+        tagId: String(tag.id),
+        search: 'КОСМОС',
+        status: 'writing',
+    });
+    const result = await request('/ideas?' + query, owner);
+    expect(await result.json()).toMatchObject({
+        data: [{ id: ideaId, tags: [tag] }],
+        meta: { total: 1 },
+    });
+    const rename = await request('/tags/' + tag.id, owner, 'PATCH', {
+        name: 'Наука',
+        color: 'green',
+    });
+    expect(await rename.json()).toMatchObject({ id: tag.id, name: 'Наука', color: 'green' });
+    const sameName = await (await request('/tags', owner, 'POST', { name: 'Драма' })).json();
+    expect((await request('/tags/' + tag.id, owner, 'PATCH', { name: sameName.name })).status).toBe(
+        409,
+    );
+    const byNewName = await request('/ideas?' + new URLSearchParams({ search: 'НАУКА' }), owner);
+    expect(await byNewName.json()).toMatchObject({ meta: { total: 1 } });
+
+    expect((await request('/tags/' + tag.id, owner, 'DELETE')).status).toBe(204);
+    expect(await (await request(`/ideas/${ideaId}`, owner)).json()).toMatchObject({ tags: [] });
+});
+
 it('blocks stale script writes and restores a version with a backup of the current draft', async () => {
     const owner = await register('Owner');
     const stranger = await register('Stranger');

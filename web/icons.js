@@ -22,6 +22,7 @@ const paths = {
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     logout: '<path d="M11 4H5v16h6m-1-8h11m-4-4 4 4-4 4"/>',
     trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v6m4-6v6"/>',
+    tag: '<path d="M3 4h8l9 9-7 7-9-9V4Z"/><circle cx="8" cy="8" r="1"/>',
     history: '<path d="M4 11a8 8 0 1 1 2 6m-2-6V6m0 5h5m3-4v5l3 2"/>',
     save: '<path d="M5 4h12l3 3v13H4V4h1Zm3 0v5h8V4m-8 16v-6h8v6"/>',
     alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/>',

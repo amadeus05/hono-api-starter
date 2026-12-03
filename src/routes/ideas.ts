@@ -6,6 +6,7 @@ import {
     CreateIdeaSchema,
     CreateScriptSchema,
     IdeaQuerySchema,
+    IdeaTagsSchema,
     RevisionSchema,
     SaveVersionSchema,
     ScriptParamsSchema,
@@ -37,6 +38,7 @@ export function createIdeaRoutes() {
     });
     routes.get(scripts, ideas.listScripts);
     routes.post(scripts, scriptBody, validate(CreateScriptSchema), ideas.createScript);
+    routes.put('/:id/tags', smallBody, validate(IdeaTagsSchema), ideas.updateTags);
     routes.get(variant, variantParams, ideas.showScript);
     routes.patch(
         variant,

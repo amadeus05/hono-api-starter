@@ -27,7 +27,23 @@ const sortOrders = {
     createdAt: 'По созданию',
     workingTitle: 'По названию',
 };
-const filters = { search: '', status: '', order: 'updatedAt', page: 1, perPage: 15, view: 'grid' };
+const filters = {
+    search: '',
+    status: '',
+    tag: null,
+    order: 'updatedAt',
+    page: 1,
+    perPage: 15,
+    view: 'grid',
+};
+const tagColors = {
+    violet: 'Фиолетовый',
+    blue: 'Синий',
+    green: 'Зелёный',
+    orange: 'Оранжевый',
+    pink: 'Розовый',
+    gray: 'Серый',
+};
 
 const navigation = [
     ['', 'Все идеи', 'library'],
@@ -57,6 +73,7 @@ const stage = (status) =>
 const formatDate = (value) => date.format(new Date(value)).replace('.', '');
 
 function message(error) {
+    if (error?.data?.code === 'TAG_NAME_CONFLICT') return 'Тег с таким названием уже есть.';
     if (error instanceof ApiError && error.status === 401)
         return 'Сессия недействительна. Войдите снова.';
     if (
@@ -90,6 +107,7 @@ function shell() {
             ${button('new-idea', 'Новая идея', 'plus', 'primary sidebar-create')}
             <nav class="navigation"><p class="nav-title">Рабочее пространство</p>
                 ${navigation.slice(0, 1).map(navButton).join('')}
+                <button type="button" class="nav-link" data-action="manage-tags">${icon('tag', 19)}<span>Теги</span></button>
                 <p class="nav-title stages-label">Этапы</p>
                 ${navigation.slice(1).map(navButton).join('')}
             </nav>
@@ -135,6 +153,7 @@ function library() {
             <div class="section-heading">
                 <div class="section-title"><h2 id="library-title">${filters.search ? 'Результаты поиска' : filters.status ? stages[filters.status] : 'Все идеи'}</h2><span id="idea-count" class="count" hidden></span></div>
                 <div class="library-controls">
+                    ${button('filter-tags', filters.tag ? escape(filters.tag.name) : 'Тег', 'tag', `tag-filter ${filters.tag ? 'tag-filter-active' : 'secondary'}`)}
                     <div class="sort-picker">
                         <button type="button" class="sort-control" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-options" aria-labelledby="sort-label sort-value">
                             <span id="sort-label" class="visually-hidden">Сортировка</span>
@@ -167,9 +186,16 @@ function ideaCard(item) {
     const art = (item.id - 1) % motifs.length;
     return `<button class="idea-card" data-action="open-idea" data-id="${item.id}">
         <div class="card-top"><span class="idea-symbol motif-${art}">${icon(motifs[art], 24)}</span>${stage(item.status)}</div>
-        <div class="card-text"><h3>${escape(item.workingTitle)}</h3><p>${escape(item.premise || 'Задумка пока без описания.')}</p></div>
+        <div class="card-text"><h3>${escape(item.workingTitle)}</h3><p>${escape(item.premise || 'Задумка пока без описания.')}</p>
+            ${item.tags?.length ? `<div class="tag-chips card-tags">${item.tags.slice(0, 3).map(tagChip).join('')}${item.tags.length > 3 ? `<span class="tag-chip">+${item.tags.length - 3}</span>` : ''}</div>` : ''}
+        </div>
         <div class="card-footer"><span>${icon('clock', 15)} ${formatDate(item.updatedAt)}</span><span class="card-open">Открыть ${icon('right', 16)}</span></div>
     </button>`;
+}
+
+function tagChip(tag) {
+    const color = Object.hasOwn(tagColors, tag.color) ? tag.color : 'gray';
+    return `<span class="tag-chip tag-${color}"><span></span>${escape(tag.name)}</span>`;
 }
 
 function empty(title, description, action = '', label = '') {
@@ -219,6 +245,7 @@ async function refreshLibrary() {
         sort_by: filters.order,
         sort_direction: filters.order === 'workingTitle' ? 'asc' : 'desc',
         ...(filters.status && { status: filters.status }),
+        ...(filters.tag && { tagId: filters.tag.id }),
         ...(filters.search.trim() && { search: filters.search.trim() }),
     };
     region.setAttribute('aria-busy', 'true');
@@ -240,7 +267,7 @@ async function refreshLibrary() {
               : 'Все идеи';
         if (!data.length) {
             region.innerHTML =
-                filters.search || filters.status
+                filters.search || filters.status || filters.tag
                     ? empty(
                           'Идей пока нет',
                           'Попробуй изменить запрос или открыть все идеи.',
@@ -279,6 +306,10 @@ function details() {
             ${button('edit-idea', 'Редактировать', 'pen', 'secondary')}
         </div>
         ${idea.notes ? `<details class="idea-notes"><summary>Заметки</summary><p>${escape(idea.notes)}</p></details>` : ''}
+        <div class="tag-chips idea-tags" aria-label="Теги идеи">
+            ${(idea.tags || []).map(tagChip).join('')}
+            ${button('assign-tags', idea.tags?.length ? 'Изменить теги' : 'Добавить теги', 'tag', 'secondary')}
+        </div>
         <div class="detail-workspace ${historyOpen && editor ? 'with-history' : ''}">
             <section class="variants" aria-label="Варианты сценария">
                 <div class="variant-heading"><h2>Сценарии</h2><button class="icon-button" data-action="new-script" aria-label="Добавить сценарий" title="Добавить сценарий">${icon('plus', 18)}</button></div>
@@ -419,7 +450,10 @@ async function viewLibrary(status = filters.status, clearSearch = false) {
     historyOpen = false;
     filters.status = status;
     filters.page = 1;
-    if (clearSearch) filters.search = '';
+    if (clearSearch) {
+        filters.search = '';
+        filters.tag = null;
+    }
     render();
 }
 
@@ -500,6 +534,141 @@ function showDialog(
 dialog.addEventListener('close', () => {
     if (!dialog.open) ++dialogRevision;
 });
+
+async function manageTags(target = null, selected = target?.tags?.map(({ id }) => id) || []) {
+    const { data: catalog } = await client.tags();
+    const tagRows = catalog
+        .map(
+            (tag) => `<div class="tag-row">
+        ${
+            target
+                ? `<label class="tag-checkbox"><input type="checkbox" name="tag-${tag.id}" value="${tag.id}" ${selected.includes(tag.id) ? 'checked' : ''} />${tagChip(tag)}</label>`
+                : tagChip(tag)
+        }
+        <button type="button" class="icon-button" data-edit-tag="${tag.id}" aria-label="Редактировать тег ${escape(tag.name)}">${icon('pen', 16)}</button>
+    </div>`,
+        )
+        .join('');
+
+    showDialog(
+        target ? 'Теги идеи' : 'Справочник тегов',
+        catalog.length
+            ? `<div class="tag-catalog">${tagRows}</div>`
+            : '<p>Здесь будут теги, которые можно использовать повторно.</p>',
+        {
+            footer: '<button type="button" class="button secondary" data-new-tag>Создать тег</button>',
+            submit: target
+                ? async (values) => {
+                      const tagIds = Object.values(values).map(Number);
+                      const updated = await client.setIdeaTags(target.id, tagIds);
+                      if (idea?.id === target.id) {
+                          idea = updated;
+                          render();
+                      }
+                      notify('Теги сохранены');
+                  }
+                : undefined,
+        },
+    );
+
+    const edit = (tag) => {
+        const form = dialog.querySelector('form');
+        const checked = target ? [...new FormData(form).values()].map(Number) : [];
+        tagForm(tag, (created) =>
+            manageTags(target, target && created ? [...checked, created.id] : checked),
+        );
+    };
+    dialog.querySelector('[data-new-tag]').addEventListener('click', () => edit());
+    dialog
+        .querySelectorAll('[data-edit-tag]')
+        .forEach((control) =>
+            control.addEventListener('click', () =>
+                edit(catalog.find(({ id }) => id === Number(control.dataset.editTag))),
+            ),
+        );
+}
+
+function tagForm(tag, back) {
+    showDialog(
+        tag ? 'Редактировать тег' : 'Новый тег',
+        `
+        <label class="field">Название<input name="name" required maxlength="40" value="${escape(tag?.name)}" placeholder="Например, фантастика" /></label>
+        <fieldset class="tag-colors"><legend>Цвет</legend>
+        ${Object.entries(tagColors)
+            .map(
+                ([color, label]) =>
+                    `<label class="color-option" title="${label}"><input type="radio" name="color" value="${color}" aria-label="${label}" ${color === (tag?.color || 'violet') ? 'checked' : ''} />${tagChip({ color, name: '' })}</label>`,
+            )
+            .join('')}
+        </fieldset>`,
+        {
+            submitLabel: tag ? 'Сохранить тег' : 'Создать тег',
+            footer: `<button type="button" class="button secondary" data-back-tags>К тегам</button>
+            ${tag ? '<button type="button" class="button danger-text" data-delete-tag>Удалить</button>' : ''}`,
+            submit: async (data) => {
+                const saved = tag
+                    ? await client.updateTag(tag.id, data)
+                    : await client.createTag(data);
+                if (filters.tag?.id === saved.id) filters.tag = saved;
+                if (idea?.tags?.some(({ id }) => id === saved.id)) {
+                    idea = {
+                        ...idea,
+                        tags: idea.tags.map((assigned) =>
+                            assigned.id === saved.id ? saved : assigned,
+                        ),
+                    };
+                }
+                render();
+                await back(tag ? undefined : saved);
+            },
+        },
+    );
+    dialog
+        .querySelector('[data-back-tags]')
+        .addEventListener('click', () => back().catch((error) => notify(message(error))));
+    dialog.querySelector('[data-delete-tag]')?.addEventListener('click', () => {
+        showDialog(
+            'Удалить тег?',
+            `<p>«${escape(tag.name)}» исчезнет из справочника и со всех идей.</p>`,
+            {
+                submitLabel: 'Удалить тег',
+                submit: async () => {
+                    await client.deleteTag(tag.id);
+                    if (filters.tag?.id === tag.id) {
+                        filters.tag = null;
+                        filters.page = 1;
+                    }
+                    if (idea?.tags)
+                        idea = { ...idea, tags: idea.tags.filter(({ id }) => id !== tag.id) };
+                    render();
+                    await back();
+                },
+            },
+        );
+        dialog.querySelector('[type=submit]').classList.replace('primary', 'danger');
+    });
+}
+
+async function filterTags() {
+    const { data: catalog } = await client.tags();
+    showDialog(
+        'Фильтр по тегу',
+        `<div class="tag-catalog">
+        <button type="button" class="tag-filter-choice" data-filter-tag=""><span>Все теги</span>${filters.tag ? '' : icon('check', 17)}</button>
+        ${catalog.map((tag) => `<button type="button" class="tag-filter-choice" data-filter-tag="${tag.id}">${tagChip(tag)}${filters.tag?.id === tag.id ? icon('check', 17) : ''}</button>`).join('')}
+        </div>${catalog.length ? '' : '<p>Создай первый тег и назначь его идее.</p>'}`,
+    );
+    dialog.querySelectorAll('[data-filter-tag]').forEach((control) => {
+        control.addEventListener('click', () => {
+            filters.tag =
+                catalog.find(({ id }) => id === Number(control.dataset.filterTag)) || null;
+            filters.page = 1;
+            closeDialog();
+            render();
+            document.querySelector('[data-action=filter-tags]').focus();
+        });
+    });
+}
 
 function ideaForm(item) {
     const status = item?.status ?? 'inbox';
@@ -794,6 +963,9 @@ async function logout() {
 }
 
 const actions = {
+    'manage-tags': () => manageTags(),
+    'assign-tags': () => manageTags(idea),
+    'filter-tags': filterTags,
     library: () => viewLibrary('', true),
     filter: (control) => viewLibrary(control.dataset.status),
     clear: () => viewLibrary('', true),

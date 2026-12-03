@@ -24,7 +24,7 @@ export abstract class BaseController {
         return id;
     }
 
-    protected validated<T>(c: Context<AppEnv>, target: 'json' | 'form' = 'json'): T {
+    protected validated<T>(c: Context<AppEnv>, target: 'json' | 'form' | 'param' = 'json'): T {
         const data = c.get(`valid_${target}`);
         if (data === undefined) throw new Error('Route requires validation');
         return data as T;

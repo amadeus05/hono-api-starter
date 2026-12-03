@@ -15,6 +15,7 @@ import { UploadMediaSchema } from '../app/Http/Requests/MediaRequests';
 import { UpdateUserSchema } from '../app/Http/Requests/UserRequests';
 import { registerApiResource } from '../core/resource';
 import { validate } from '../core/validate';
+import { createIdeaRoutes } from './ideas';
 
 export function createApiRoutes(config: Config) {
     const api = new Hono<AppEnv>();
@@ -51,5 +52,6 @@ export function createApiRoutes(config: Config) {
         update: [bodyLimit({ maxSize: 8 * 1024 }), validate(UpdateUserSchema, 'json')],
     });
     api.route('/', authRoutes);
+    api.route('/ideas', createIdeaRoutes());
     return api;
 }

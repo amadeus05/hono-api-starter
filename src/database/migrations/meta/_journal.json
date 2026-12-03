@@ -36,6 +36,13 @@
       "when": 1795589424326,
       "tag": "0004_scheduled_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796327163368,
+      "tag": "0005_ideas_and_scripts",
+      "breakpoints": true
     }
   ]
 }

@@ -1,0 +1,59 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { IdeaController } from '../app/Http/Controllers/IdeaController';
+import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
+import {
+    CreateIdeaSchema,
+    CreateScriptSchema,
+    IdeaQuerySchema,
+    RevisionSchema,
+    SaveVersionSchema,
+    ScriptParamsSchema,
+    UpdateIdeaSchema,
+    UpdateScriptSchema,
+    VersionParamsSchema,
+} from '../app/Http/Requests/IdeaRequests';
+import { registerApiResource } from '../core/resource';
+import { validate } from '../core/validate';
+import type { AppEnv } from '../env';
+
+export function createIdeaRoutes() {
+    const routes = new Hono<AppEnv>();
+    const ideas = new IdeaController();
+    const ideaBody = bodyLimit({ maxSize: 64 * 1024 });
+    const scriptBody = bodyLimit({ maxSize: 1024 * 1024 });
+    const smallBody = bodyLimit({ maxSize: 8 * 1024 });
+    const variantParams = validate(ScriptParamsSchema, 'param');
+    const versionParams = validate(VersionParamsSchema, 'param');
+    const scripts = '/:id/scripts';
+    const variant = '/:id/scripts/:variantId';
+    const versions = '/:id/scripts/:variantId/versions';
+
+    routes.use('*', jwtAuth);
+    registerApiResource(routes, '/', ideas, {
+        index: [validate(IdeaQuerySchema, 'query')],
+        store: [ideaBody, validate(CreateIdeaSchema)],
+        update: [ideaBody, validate(UpdateIdeaSchema)],
+    });
+    routes.get(scripts, ideas.listScripts);
+    routes.post(scripts, scriptBody, validate(CreateScriptSchema), ideas.createScript);
+    routes.get(variant, variantParams, ideas.showScript);
+    routes.patch(
+        variant,
+        variantParams,
+        scriptBody,
+        validate(UpdateScriptSchema),
+        ideas.updateScript,
+    );
+    routes.get(versions, variantParams, ideas.listVersions);
+    routes.post(versions, variantParams, smallBody, validate(SaveVersionSchema), ideas.saveVersion);
+    routes.get(`${versions}/:versionId`, versionParams, ideas.showVersion);
+    routes.post(
+        `${versions}/:versionId/restore`,
+        versionParams,
+        smallBody,
+        validate(RevisionSchema),
+        ideas.restoreVersion,
+    );
+    return routes;
+}

@@ -1,0 +1,147 @@
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { AppException } from '../../core/AppException';
+import type { AnySqliteDatabase } from '../../core/BaseCrudService';
+import type { Container } from '../../core/container';
+import { scriptVariants, scriptVersions, type ScriptVariant } from '../../database/schema/ideas';
+import type {
+    CreateScriptDto,
+    SaveVersionDto,
+    UpdateScriptDto,
+} from '../Http/Requests/IdeaRequests';
+
+export class ScriptService {
+    constructor(private readonly container: Container) {}
+
+    async list(ideaId: number) {
+        return this.container.db
+            .select()
+            .from(scriptVariants)
+            .where(eq(scriptVariants.ideaId, ideaId))
+            .orderBy(scriptVariants.id);
+    }
+
+    async create(ideaId: number, dto: CreateScriptDto) {
+        const [created] = await this.container.db
+            .insert(scriptVariants)
+            .values({ ...dto, ideaId })
+            .returning();
+        return created;
+    }
+
+    show(ideaId: number, variantId: number) {
+        return this.findVariant(this.container.db, ideaId, variantId);
+    }
+
+    async update(ideaId: number, variantId: number, { revision, ...changes }: UpdateScriptDto) {
+        return this.updateAtRevision(this.container.db, ideaId, variantId, revision, changes);
+    }
+
+    async listVersions(ideaId: number, variantId: number) {
+        const db = this.container.db;
+        await this.findVariant(db, ideaId, variantId);
+        return db
+            .select({
+                id: scriptVersions.id,
+                variantId: scriptVersions.variantId,
+                label: scriptVersions.label,
+                sourceRevision: scriptVersions.sourceRevision,
+                createdAt: scriptVersions.createdAt,
+            })
+            .from(scriptVersions)
+            .where(eq(scriptVersions.variantId, variantId))
+            .orderBy(desc(scriptVersions.id));
+    }
+
+    async showVersion(ideaId: number, variantId: number, versionId: number) {
+        const db = this.container.db;
+        await this.findVariant(db, ideaId, variantId);
+        return this.findVersion(db, variantId, versionId);
+    }
+
+    async saveVersion(ideaId: number, variantId: number, { label, revision }: SaveVersionDto) {
+        return this.container.db.transaction(async (db) => {
+            const current = await this.findVariant(db, ideaId, variantId);
+            this.checkRevision(revision, current);
+            return this.insertVersion(db, current, label);
+        });
+    }
+
+    async restore(ideaId: number, variantId: number, versionId: number, revision: number) {
+        return this.container.db.transaction(async (db) => {
+            const current = await this.findVariant(db, ideaId, variantId);
+            const version = await this.findVersion(db, variantId, versionId);
+            const updated = await this.updateAtRevision(db, ideaId, variantId, revision, {
+                draftText: version.body,
+            });
+            await this.insertVersion(db, current, 'Before restore');
+            return updated;
+        });
+    }
+
+    private variantScope(ideaId: number, variantId: number) {
+        return and(eq(scriptVariants.id, variantId), eq(scriptVariants.ideaId, ideaId));
+    }
+
+    private async findVariant(db: AnySqliteDatabase, ideaId: number, variantId: number) {
+        const [variant] = await db
+            .select()
+            .from(scriptVariants)
+            .where(this.variantScope(ideaId, variantId));
+        if (!variant) throw AppException.resourceNotFound();
+        return variant;
+    }
+
+    private async findVersion(db: AnySqliteDatabase, variantId: number, versionId: number) {
+        const [version] = await db
+            .select()
+            .from(scriptVersions)
+            .where(and(eq(scriptVersions.variantId, variantId), eq(scriptVersions.id, versionId)));
+        if (!version) throw AppException.resourceNotFound();
+        return version;
+    }
+
+    private checkRevision(expected: number, current: ScriptVariant) {
+        if (current.revision !== expected) {
+            throw new AppException('The script has changed since it was opened', 409, undefined, {
+                code: 'REVISION_CONFLICT',
+                params: { currentRevision: current.revision },
+            });
+        }
+    }
+
+    private async updateAtRevision(
+        db: AnySqliteDatabase,
+        ideaId: number,
+        variantId: number,
+        revision: number,
+        changes: Pick<UpdateScriptDto, 'label' | 'draftText'>,
+    ) {
+        const [updated] = await db
+            .update(scriptVariants)
+            .set({
+                ...changes,
+                revision: sql`${scriptVariants.revision} + 1`,
+                updatedAt: new Date(),
+            })
+            .where(and(this.variantScope(ideaId, variantId), eq(scriptVariants.revision, revision)))
+            .returning();
+        if (updated) return updated;
+
+        const current = await this.findVariant(db, ideaId, variantId);
+        this.checkRevision(revision, current);
+        throw AppException.resourceNotFound();
+    }
+
+    private async insertVersion(db: AnySqliteDatabase, variant: ScriptVariant, label: string) {
+        const [version] = await db
+            .insert(scriptVersions)
+            .values({
+                variantId: variant.id,
+                label,
+                body: variant.draftText,
+                sourceRevision: variant.revision,
+            })
+            .returning();
+        return version;
+    }
+}

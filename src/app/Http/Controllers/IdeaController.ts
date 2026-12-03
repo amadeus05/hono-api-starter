@@ -1,0 +1,112 @@
+import type { Context } from 'hono';
+import { BaseCrudController } from '../../../core/BaseCrudController';
+import { BasePolicy, type PolicyUser } from '../../../core/BasePolicy';
+import { BaseResource } from '../../../core/BaseResource';
+import type { Idea } from '../../../database/schema/ideas';
+import type { AppEnv } from '../../../env';
+import { IdeaService } from '../../Services/IdeaService';
+import { ScriptService } from '../../Services/ScriptService';
+import type {
+    CreateScriptDto,
+    SaveVersionDto,
+    ScriptParams,
+    UpdateScriptDto,
+    VersionParams,
+} from '../Requests/IdeaRequests';
+
+class IdeaPolicy extends BasePolicy<Idea> {
+    override index() {
+        return true;
+    }
+
+    override store() {
+        return true;
+    }
+
+    override show(user: PolicyUser, idea?: Idea) {
+        return user.id === idea?.ownerId;
+    }
+
+    override update(user: PolicyUser, idea?: Idea) {
+        return this.show(user, idea);
+    }
+
+    override delete(user: PolicyUser, idea?: Idea) {
+        return this.show(user, idea);
+    }
+}
+
+class IdeaResource extends BaseResource<Idea> {
+    toJSON() {
+        const { id, workingTitle, premise, notes, status, createdAt, updatedAt } = this.raw;
+        return { id, workingTitle, premise, notes, status, createdAt, updatedAt };
+    }
+}
+
+export class IdeaController extends BaseCrudController<IdeaService> {
+    protected readonly resource = IdeaResource;
+
+    getService(c: Context<AppEnv>) {
+        return new IdeaService(this.container(c).db, this.userId(c));
+    }
+
+    protected getPolicy() {
+        return new IdeaPolicy();
+    }
+
+    private async scripts(c: Context<AppEnv>, action: 'show' | 'update') {
+        const idea = await this.getService(c).findOrFail(this.id(c));
+        await this.authorize(c, action, idea);
+        return { ideaId: idea.id, service: this.container(c).resolve(ScriptService) };
+    }
+
+    listScripts = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'show');
+        return c.json({ data: await service.list(ideaId) });
+    };
+
+    createScript = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        return c.json(await service.create(ideaId, this.validated<CreateScriptDto>(c)), 201);
+    };
+
+    showScript = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'show');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        return c.json(await service.show(ideaId, variantId));
+    };
+
+    updateScript = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        return c.json(await service.update(ideaId, variantId, this.validated<UpdateScriptDto>(c)));
+    };
+
+    listVersions = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'show');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        return c.json({ data: await service.listVersions(ideaId, variantId) });
+    };
+
+    showVersion = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'show');
+        const { variantId, versionId } = this.validated<VersionParams>(c, 'param');
+        return c.json(await service.showVersion(ideaId, variantId, versionId));
+    };
+
+    saveVersion = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        return c.json(
+            await service.saveVersion(ideaId, variantId, this.validated<SaveVersionDto>(c)),
+            201,
+        );
+    };
+
+    restoreVersion = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId, versionId } = this.validated<VersionParams>(c, 'param');
+        const { revision } = this.validated<{ revision: number }>(c);
+        return c.json(await service.restore(ideaId, variantId, versionId, revision));
+    };
+}

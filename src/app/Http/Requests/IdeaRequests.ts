@@ -1,0 +1,51 @@
+import { z } from 'zod';
+import { ideaStatuses } from '../../../database/schema/ideas';
+
+export const CreateIdeaSchema = z.object({
+    workingTitle: z.string().trim().min(1).max(200),
+    premise: z.string().max(2_000).optional(),
+    notes: z.string().max(5_000).optional(),
+    status: z.enum(ideaStatuses).optional(),
+});
+
+export const UpdateIdeaSchema = CreateIdeaSchema.partial();
+
+export const IdeaQuerySchema = z.object({
+    search: z.string().trim().max(100).optional(),
+    status: z.enum(ideaStatuses).optional(),
+    page: z.coerce.number().int().min(1).max(1_000_000).optional(),
+    perPage: z.coerce.number().int().min(1).max(100).optional(),
+    sort_by: z.enum(['updatedAt', 'createdAt', 'workingTitle']).default('updatedAt'),
+    sort_direction: z.enum(['asc', 'desc']).default('desc'),
+});
+
+const label = z.string().trim().min(1).max(120);
+const draftText = z.string().max(100_000);
+
+export const CreateScriptSchema = z.object({
+    label,
+    draftText: draftText.optional(),
+});
+
+export const RevisionSchema = z.object({ revision: z.number().int().nonnegative().safe() });
+
+export const UpdateScriptSchema = RevisionSchema.extend({
+    draftText: draftText.optional(),
+    label: label.optional(),
+}).refine((value) => value.draftText !== undefined || value.label !== undefined, {
+    message: 'Provide a draft text or label to update',
+});
+
+export const SaveVersionSchema = RevisionSchema.extend({ label });
+
+const id = z.coerce.number().int().positive().safe();
+export const ScriptParamsSchema = z.object({ variantId: id });
+export const VersionParamsSchema = ScriptParamsSchema.extend({ versionId: id });
+
+export type CreateIdeaDto = z.infer<typeof CreateIdeaSchema>;
+export type IdeaQuery = z.infer<typeof IdeaQuerySchema>;
+export type CreateScriptDto = z.infer<typeof CreateScriptSchema>;
+export type UpdateScriptDto = z.infer<typeof UpdateScriptSchema>;
+export type SaveVersionDto = z.infer<typeof SaveVersionSchema>;
+export type ScriptParams = z.infer<typeof ScriptParamsSchema>;
+export type VersionParams = z.infer<typeof VersionParamsSchema>;

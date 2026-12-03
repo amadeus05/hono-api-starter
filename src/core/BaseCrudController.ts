@@ -36,7 +36,8 @@ export abstract class BaseCrudController<TService extends CrudService> extends B
 
     index = async (c: Context<AppEnv>) => {
         await this.authorize(c, 'index');
-        const { data, meta } = await this.getService(c).index(c.req.query());
+        const query = (c.get('valid_query') ?? c.req.query()) as Parameters<TService['index']>[0];
+        const { data, meta } = await this.getService(c).index(query);
         const context = this.resourceContext(c);
         return c.json({ data: data.map((entity) => this.toResource(entity, context)), meta });
     };

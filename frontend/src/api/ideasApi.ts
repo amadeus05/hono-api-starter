@@ -14,7 +14,7 @@ import {
 
 export const ideasApi = createCrudApi<Idea, IdeaStore, IdeaUpdate, IdeaQuery>(studioHttp, '/ideas');
 
-const demo = demoClient();
+export const demoStudio = demoClient();
 const { profile } = useSession();
 
 export async function listIdeas(
@@ -22,7 +22,7 @@ export async function listIdeas(
     options?: { signal?: AbortSignal },
 ): Promise<Paginator<Idea>> {
     if (profile.value) return ideasApi.index(query, options);
-    const result = await demo.list({
+    const result = await demoStudio.list({
         ...query,
         status: query.status,
         tagId: query.tagId,
@@ -40,11 +40,11 @@ export async function listIdeas(
 }
 
 export function listTags(signal?: AbortSignal): Promise<{ data: Tag[] }> {
-    return profile.value ? studioHttp.json('/tags', { signal }) : demo.tags();
+    return profile.value ? studioHttp.json('/tags', { signal }) : demoStudio.tags();
 }
 export async function listFields(signal?: AbortSignal): Promise<{ data: Field[] }> {
     if (profile.value) return studioHttp.json('/fields', { signal });
-    const { data } = await demo.fields();
+    const { data } = await demoStudio.fields();
     return {
         data: data.flatMap((field) => {
             const kind = fieldKinds.find((value) => value === field.kind);

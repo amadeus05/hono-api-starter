@@ -19,7 +19,7 @@ import NewIdeaDialog from '../components/ideas/NewIdeaDialog.vue';
 const create = defineModel<boolean>('create', { required: true });
 const emit = defineEmits<{ newIdea: [] }>();
 const { profile } = useSession();
-const { query, view, navigate, editorUrl } = useLibraryLocation();
+const { query, view, navigate, ideaRoute } = useLibraryLocation();
 const { data, loading, error, reload } = useResourceList(listIdeas, query, (page) =>
     navigate({ page: page === 1 ? undefined : page }, true),
 );
@@ -222,7 +222,7 @@ async function created() {
                     v-for="idea in data.data"
                     :key="idea.id"
                     :idea="idea"
-                    :href="editorUrl(idea.id, !profile)"
+                    :to="ideaRoute(idea.id, !profile)"
                 />
             </div>
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ChevronRight, Clock3, Lightbulb } from '@lucide/vue';
+import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { stages, type Idea } from '../../models/Idea.model';
 
-defineProps<{ idea: Idea; href: string }>();
+defineProps<{ idea: Idea; to: RouteLocationRaw }>();
 const formatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
 
 function dateLabel(iso: string) {
@@ -12,7 +13,7 @@ function dateLabel(iso: string) {
 </script>
 
 <template>
-    <a class="studio-surface idea-card" :href="href" :aria-label="idea.workingTitle">
+    <RouterLink class="studio-surface idea-card" :to="to" :aria-label="idea.workingTitle">
         <div class="idea-card-head">
             <span class="idea-glyph"><Lightbulb :size="23" aria-hidden="true" /></span>
             <span class="idea-stage" :data-stage="idea.status"
@@ -41,5 +42,5 @@ function dateLabel(iso: string) {
             >
             <span class="idea-open">Открыть<ChevronRight :size="16" aria-hidden="true" /></span>
         </div>
-    </a>
+    </RouterLink>
 </template>

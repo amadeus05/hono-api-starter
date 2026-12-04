@@ -1,0 +1,350 @@
+<script setup lang="ts">
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
+import { ArrowLeft, Lightbulb, Paperclip, Pencil, Plus } from '@lucide/vue';
+import { ApiError } from '../api/http';
+import { demoStudio, ideasApi } from '../api/ideasApi';
+import { createScriptsApi } from '../api/scriptsApi';
+import { withPageLoading } from '../composables/usePageLoader';
+import { useSession } from '../composables/useSession';
+import { toast } from '../composables/useToast';
+import { stages, type Idea } from '../models/Idea.model';
+import type { Script } from '../models/Script.model';
+import { ideaId, legacyIdeaUrl, libraryLocation } from '../router/ideaLocation';
+import BaseButton from '../components/ui/BaseButton.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
+import ScriptEditor from '../components/ideas/ScriptEditor.vue';
+import ScriptLabelDialog from '../components/ideas/ScriptLabelDialog.vue';
+import '../styles/editor.css';
+
+const emit = defineEmits<{ signIn: [] }>();
+const route = useRoute();
+const router = useRouter();
+const { profile } = useSession();
+const id = computed(() => ideaId(route.params.id));
+const demo = computed(() => route.query.demo === '1');
+const needsAccount = computed(() => !demo.value && !profile.value);
+const back = computed(() => libraryLocation(router, route.query.from));
+const api = computed(() => createScriptsApi(id.value || 0, demo.value));
+const idea = shallowRef<Idea>();
+const variants = ref<Script[]>([]);
+const activeScript = shallowRef<Script>();
+const editor = ref<InstanceType<typeof ScriptEditor>>();
+const creating = ref(false);
+const createOpen = ref(false);
+const loading = ref(true);
+const loadingScript = ref(false);
+const error = ref('');
+const scriptError = ref('');
+const selectedId = computed(() => {
+    const match = variants.value.find((variant) => variant.id === ideaId(route.query.script));
+    return (match || variants.value[0])?.id;
+});
+const history = computed({
+    get: () => route.query.versions === '1',
+    set: (open: boolean) => {
+        void router.replace({ query: { ...route.query, versions: open ? '1' : undefined } });
+    },
+});
+const recoveryKey = computed(() =>
+    !demo.value && profile.value && activeScript.value
+        ? [
+              'what-if-vue:draft',
+              profile.value.id,
+              activeScript.value.ideaId,
+              activeScript.value.id,
+          ].join(':')
+        : undefined,
+);
+
+let ideaRequest: AbortController | undefined;
+let scriptRequest: AbortController | undefined;
+
+async function loadIdea() {
+    ideaRequest?.abort();
+    scriptRequest?.abort();
+    idea.value = undefined;
+    activeScript.value = undefined;
+    variants.value = [];
+    loadingScript.value = false;
+    error.value = '';
+    const currentId = id.value;
+    if (!currentId || needsAccount.value) {
+        loading.value = false;
+        return;
+    }
+
+    const request = new AbortController();
+    ideaRequest = request;
+    loading.value = true;
+    try {
+        const [item, scripts] = await withPageLoading(() =>
+            Promise.all([
+                demo.value
+                    ? demoStudio.idea(currentId)
+                    : ideasApi.show(currentId, { signal: request.signal }),
+                api.value.list(request.signal),
+            ]),
+        );
+        if (request.signal.aborted) return;
+        idea.value = item;
+        variants.value = scripts.data;
+    } catch (failure) {
+        if (!request.signal.aborted) {
+            error.value =
+                failure instanceof ApiError && failure.status === 404
+                    ? 'Эта идея недоступна.'
+                    : 'Не удалось загрузить идею.';
+        }
+    } finally {
+        if (!request.signal.aborted) loading.value = false;
+    }
+}
+
+async function loadScript() {
+    scriptRequest?.abort();
+    activeScript.value = undefined;
+    scriptError.value = '';
+    const selected = selectedId.value;
+    if (!idea.value || !selected) {
+        loadingScript.value = false;
+        return;
+    }
+
+    const request = new AbortController();
+    scriptRequest = request;
+    loadingScript.value = true;
+    try {
+        const item = await withPageLoading(() => api.value.show(selected, request.signal));
+        if (!request.signal.aborted) activeScript.value = item;
+    } catch {
+        if (!request.signal.aborted) scriptError.value = 'Не удалось открыть сценарий.';
+    } finally {
+        if (!request.signal.aborted) loadingScript.value = false;
+    }
+}
+
+async function canLeave() {
+    if (!creating.value && (!editor.value || (await editor.value.prepareToLeave()))) return true;
+    toast.warning(
+        'Черновик ещё не сохранён',
+        'Разреши конфликт или дождись завершения сохранения.',
+    );
+    return false;
+}
+
+function selectScript(scriptId: number) {
+    return router.push({ query: { ...route.query, script: String(scriptId) } });
+}
+
+async function openCreate() {
+    if (await canLeave()) createOpen.value = true;
+}
+
+async function createVariant(label: string, copy: boolean) {
+    creating.value = true;
+    let created: Script;
+    try {
+        created = await api.value.create({
+            label,
+            ...(copy && editor.value ? { draftText: editor.value.currentText() } : {}),
+        });
+    } finally {
+        creating.value = false;
+    }
+    variants.value.push(created);
+    await selectScript(created.id);
+    toast.success('Вариант создан', created.label);
+}
+
+function legacyUrl(section: 'materials' | 'edit') {
+    if (!id.value) return '#';
+    return legacyIdeaUrl(id.value, {
+        demo: demo.value ? '1' : undefined,
+        script: selectedId.value === undefined ? undefined : String(selectedId.value),
+        view: section === 'materials' ? 'materials' : undefined,
+        edit: section === 'edit' ? '1' : undefined,
+        returnTo: import.meta.env.DEV ? undefined : router.resolve(route.fullPath).href,
+    });
+}
+
+async function openLegacy(event: MouseEvent, section: 'materials' | 'edit') {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
+        return;
+    event.preventDefault();
+    if (await canLeave()) window.location.assign(legacyUrl(section));
+}
+
+watch(
+    [id, demo, needsAccount],
+    () => {
+        void loadIdea();
+    },
+    { immediate: true },
+);
+watch([idea, selectedId], () => {
+    void loadScript();
+});
+onBeforeRouteLeave(canLeave);
+onBeforeRouteUpdate((to, from) => {
+    if (
+        to.params.id !== from.params.id ||
+        to.query.demo !== from.query.demo ||
+        to.query.script !== from.query.script
+    )
+        return canLeave();
+    return true;
+});
+onScopeDispose(() => {
+    ideaRequest?.abort();
+    scriptRequest?.abort();
+});
+</script>
+
+<template>
+    <div class="studio-page idea-detail-page" :aria-busy="loading || loadingScript">
+        <BaseButton variant="ghost" size="sm" class="idea-back" :to="back">
+            <template #leading><ArrowLeft /></template>Библиотека
+        </BaseButton>
+        <EmptyState
+            v-if="needsAccount"
+            class="studio-surface"
+            title="Войди, чтобы открыть идею"
+            description="Эта идея находится в личной библиотеке."
+        >
+            <BaseButton @click="emit('signIn')">Войти</BaseButton>
+        </EmptyState>
+        <div v-else-if="loading" class="studio-surface editor-placeholder" role="status">
+            <span class="muted-text">Открываем идею…</span>
+        </div>
+        <EmptyState v-else-if="!idea" class="studio-surface" :title="error || 'Идея не найдена'">
+            <BaseButton v-if="error" variant="secondary" @click="loadIdea">Повторить</BaseButton>
+            <BaseButton v-else variant="secondary" :to="back">К библиотеке</BaseButton>
+        </EmptyState>
+
+        <template v-else>
+            <header class="idea-detail-header">
+                <span class="idea-glyph detail-glyph"
+                    ><Lightbulb :size="28" aria-hidden="true"
+                /></span>
+                <div class="idea-detail-title">
+                    <span class="idea-stage" :data-stage="idea.status"
+                        ><i aria-hidden="true" />{{ stages[idea.status] }}</span
+                    >
+                    <h1 class="page-title">{{ idea.workingTitle }}</h1>
+                    <p class="page-subtitle">
+                        {{
+                            idea.premise ||
+                            'Добавь краткую задумку, чтобы к ней было проще вернуться.'
+                        }}
+                    </p>
+                    <div v-if="idea.tags?.length" class="idea-tags" aria-label="Теги идеи">
+                        <span
+                            v-for="tag in idea.tags"
+                            :key="tag.id"
+                            class="idea-tag"
+                            :data-color="tag.color"
+                            >{{ tag.name }}</span
+                        >
+                    </div>
+                </div>
+                <a
+                    class="button button--secondary"
+                    :href="legacyUrl('edit')"
+                    @click="openLegacy($event, 'edit')"
+                >
+                    <Pencil :size="16" aria-hidden="true" />Редактировать
+                </a>
+            </header>
+            <details v-if="idea.notes" class="studio-surface detail-notes">
+                <summary>Заметки</summary>
+                <p>{{ idea.notes }}</p>
+            </details>
+
+            <nav class="script-sections" aria-label="Разделы идеи">
+                <span class="script-selected-section" aria-current="page"
+                    ><Pencil :size="16" aria-hidden="true" />Сценарии</span
+                >
+                <a
+                    class="button button--ghost"
+                    :href="legacyUrl('materials')"
+                    @click="openLegacy($event, 'materials')"
+                >
+                    <Paperclip :size="17" aria-hidden="true" />Материалы
+                </a>
+            </nav>
+
+            <div class="script-workspace">
+                <section class="studio-surface script-sidebar" aria-label="Варианты сценария">
+                    <header>
+                        <h2 class="panel-title">Сценарии</h2>
+                        <BaseButton
+                            variant="ghost"
+                            size="sm"
+                            icon-only
+                            aria-label="Добавить сценарий"
+                            @click="openCreate"
+                        >
+                            <template #leading><Plus /></template>
+                        </BaseButton>
+                    </header>
+                    <BaseButton
+                        v-for="script in variants"
+                        :key="script.id"
+                        variant="ghost"
+                        block
+                        class="script-variant"
+                        :aria-pressed="selectedId === script.id"
+                        @click="selectScript(script.id)"
+                    >
+                        <template #leading><Pencil /></template>{{ script.label }}
+                    </BaseButton>
+                    <BaseButton
+                        variant="ghost"
+                        size="sm"
+                        block
+                        class="script-variant script-add"
+                        @click="openCreate"
+                    >
+                        <template #leading><Plus /></template>Добавить вариант
+                    </BaseButton>
+                </section>
+
+                <div v-if="loadingScript" class="studio-surface editor-placeholder" role="status">
+                    <span class="muted-text">Открываем сценарий…</span>
+                </div>
+                <EmptyState v-else-if="scriptError" class="studio-surface" :title="scriptError">
+                    <BaseButton variant="secondary" @click="loadScript">Повторить</BaseButton>
+                </EmptyState>
+                <ScriptEditor
+                    v-else-if="activeScript"
+                    ref="editor"
+                    :key="activeScript.id"
+                    v-model:history="history"
+                    :script="activeScript"
+                    :api="api"
+                    :recovery-key="recoveryKey"
+                />
+                <EmptyState
+                    v-else
+                    class="studio-surface"
+                    title="Как начнётся история?"
+                    description="Создай первый вариант сценария и запиши первую сцену."
+                >
+                    <BaseButton @click="openCreate">Написать сценарий</BaseButton>
+                </EmptyState>
+            </div>
+
+            <ScriptLabelDialog
+                v-model="createOpen"
+                title="Новый вариант"
+                description="Назови вариант сценария."
+                :initial-label="variants.length ? undefined : 'Основной сценарий'"
+                :copy-available="Boolean(activeScript)"
+                placeholder="Например, другой финал"
+                submit-label="Создать вариант"
+                :action="createVariant"
+            />
+        </template>
+    </div>
+</template>

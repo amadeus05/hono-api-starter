@@ -59,21 +59,14 @@ export function useLibraryLocation() {
         });
     }
 
-    function editorUrl(id: number, demo = false) {
-        const origin = import.meta.env.DEV
-            ? import.meta.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8787'
-            : window.location.origin;
-        const url = new URL('/', origin);
-        url.searchParams.set('idea', String(id));
-        if (demo) url.searchParams.set('demo', '1');
-        if (!import.meta.env.DEV) {
-            url.searchParams.set(
-                'returnTo',
-                router.resolve({ name: Routes.library, query: route.query }).href,
-            );
-        }
-        return url.href;
+    function ideaRoute(id: number, demo = false) {
+        const from = router.resolve({ name: Routes.library, query: route.query }).fullPath;
+        return {
+            name: Routes.idea,
+            params: { id },
+            query: { demo: demo ? '1' : undefined, from: from === '/' ? undefined : from },
+        };
     }
 
-    return { query, view, navigate, editorUrl };
+    return { query, view, navigate, ideaRoute };
 }

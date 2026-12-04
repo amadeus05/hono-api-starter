@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref, watch } from 'vue';
-import { RouterView } from 'vue-router';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import { TriangleAlert } from '@lucide/vue';
 import AppShell from './components/AppShell.vue';
 import BaseButton from './components/ui/BaseButton.vue';
@@ -8,15 +8,22 @@ import EmptyState from './components/ui/EmptyState.vue';
 import ToastHost from './components/ui/ToastHost.vue';
 import { usePageLoader } from './composables/usePageLoader';
 import { useSession } from './composables/useSession';
+import { Routes } from './router/routes';
 
 const { visible } = usePageLoader();
 const { profile, checking, failure, checkSession } = useSession();
 const auth = ref(false);
 const create = ref(false);
 const createAfterAuth = ref(false);
+const route = useRoute();
+const router = useRouter();
 
-function newIdea() {
+async function newIdea() {
     if (checking.value || failure.value) return;
+    if (route.name !== Routes.library) {
+        await router.push({ name: Routes.library });
+        if (route.name !== Routes.library) return;
+    }
     if (profile.value) create.value = true;
     else {
         createAfterAuth.value = true;
@@ -57,13 +64,15 @@ onUnmounted(() => window.removeEventListener('pageshow', restoreSession));
                 </EmptyState>
             </section>
         </div>
-        <RouterView v-else v-slot="{ Component }">
+        <RouterView v-else v-slot="{ Component, route }">
             <component
+                v-if="route.name === Routes.library"
                 :is="Component"
                 :key="profile?.id ?? 'demo'"
                 v-model:create="create"
                 @new-idea="newIdea"
             />
+            <component v-else :is="Component" :key="profile?.id ?? 'demo'" @sign-in="auth = true" />
         </RouterView>
     </AppShell>
 

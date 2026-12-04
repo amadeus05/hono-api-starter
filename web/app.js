@@ -332,7 +332,7 @@ async function refreshLibrary() {
 
 function details() {
     return `<div class="page detail-page">
-        ${button('library', 'Библиотека', 'back', 'back-button')}
+        ${button('library', returnToStudio()?.startsWith('/studio/ideas/') ? 'К сценариям' : 'Библиотека', 'back', 'back-button')}
         <div class="detail-heading">
             <span class="idea-symbol motif-${(idea.id - 1) % 6}">${icon(motifs[(idea.id - 1) % 6], 29)}</span>
             <div class="detail-title">${stage(idea.status)}<h1>${escape(idea.workingTitle)}</h1><p>${escape(idea.premise || 'Добавь краткую задумку, чтобы к ней было проще вернуться.')}</p>
@@ -537,9 +537,14 @@ function readIdeaLocation() {
     };
 }
 
-async function backToLibrary() {
+function returnToStudio() {
     const destination = new URL(window.location.href).searchParams.get('returnTo');
-    if (idea && (destination === '/studio/' || destination?.startsWith('/studio/?'))) {
+    if (destination && /^\/studio\/(?:ideas\/\d+)?(?:\?|$)/.test(destination)) return destination;
+}
+
+async function backToLibrary() {
+    const destination = returnToStudio();
+    if (idea && destination) {
         if (await readyToLeave()) window.location.assign(destination);
         return;
     }
@@ -615,6 +620,14 @@ async function restoreIdeaLocation() {
     }
     try {
         if (!(await openIdea(location.ideaId, location, 'replaceState'))) saveIdeaLocation();
+        else {
+            const url = new URL(window.location.href);
+            if (url.searchParams.get('edit') === '1') {
+                url.searchParams.delete('edit');
+                window.history.replaceState(null, '', url);
+                ideaForm(idea);
+            }
+        }
     } catch (error) {
         if (error.status === 401) {
             render();

@@ -13,6 +13,12 @@ export const router = createRouter({
             meta: { title: 'Библиотека идей' },
         },
         {
+            path: '/ideas/:id',
+            name: Routes.idea,
+            component: () => import('../views/IdeaDetailView.vue'),
+            meta: { title: 'Идея' },
+        },
+        {
             path: '/:pathMatch(.*)*',
             name: Routes.notFound,
             component: () => import('../views/NotFoundView.vue'),

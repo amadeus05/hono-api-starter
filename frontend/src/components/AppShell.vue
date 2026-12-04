@@ -42,12 +42,13 @@ const initials = computed(() =>
 );
 const sidebarOpen = ref(false);
 
-function logout() {
-    signOut();
-    void router.replace({ name: Routes.library });
+async function logout() {
+    await router.push({ name: Routes.library });
+    if (route.name === Routes.library) signOut();
 }
 
 function signedIn() {
+    if (route.name === Routes.idea && route.query.demo !== '1') return;
     void router.replace({ name: Routes.library });
 }
 </script>

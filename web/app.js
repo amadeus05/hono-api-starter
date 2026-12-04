@@ -318,8 +318,6 @@ function details() {
                 ${idea.tags?.length ? `<div class="tag-chips idea-tags" aria-label="Теги идеи">${idea.tags.map(tagChip).join('')}</div>` : ''}
             </div>
             <div class="detail-tools" aria-label="Действия с идеей">
-                ${button('assign-tags', 'Теги', 'tag', 'secondary detail-tool')}
-                ${button('idea-fields', 'Поля', 'layers', 'secondary detail-tool')}
                 ${button('edit-idea', 'Редактировать', 'pen', 'secondary detail-tool')}
             </div>
         </div>
@@ -752,7 +750,15 @@ function ideaForm(item) {
             )
             .join('')}
         </div></div>
-        ${item ? `<label class="field">Заметки<textarea name="notes" rows="3" maxlength="5000" placeholder="Детали для себя">${escape(item.notes)}</textarea></label>` : ''}`,
+        ${
+            item
+                ? `<label class="field">Заметки<textarea name="notes" rows="3" maxlength="5000" placeholder="Детали для себя">${escape(item.notes)}</textarea></label>
+        <div class="idea-edit-metadata" role="group" aria-label="Теги и поля идеи">
+            ${button('assign-tags', 'Теги', 'tag', 'secondary')}
+            ${button('idea-fields', 'Поля', 'layers', 'secondary')}
+        </div>`
+                : ''
+        }`,
         {
             submitLabel: item ? 'Сохранить' : 'Создать идею',
             footer: item ? button('delete-idea', 'Удалить', 'trash', 'danger-text') : '',
@@ -776,6 +782,19 @@ function ideaForm(item) {
         picker.querySelector('#stage-value').textContent = stages[status];
         picker.querySelector('.picker-dot').className = `picker-dot stage-${status}`;
     });
+}
+
+async function editIdeaMetadata(openPanel) {
+    const id = idea.id;
+    const draft = Object.fromEntries(new FormData(dialog.querySelector('form')));
+    await openPanel();
+    dialog.addEventListener(
+        'close',
+        () => {
+            if (idea?.id === id && !dialog.open) ideaForm({ ...idea, ...draft });
+        },
+        { once: true },
+    );
 }
 
 function bindPicker(picker, onSelect) {
@@ -1062,14 +1081,16 @@ const actions = {
     },
     'manage-fields': () => fieldUI.catalog(),
     'idea-fields': () =>
-        fieldUI.values(idea, (updated) => {
-            idea = updated;
-            render();
-            notify('Поля сохранены');
-        }),
+        editIdeaMetadata(() =>
+            fieldUI.values(idea, (updated) => {
+                idea = updated;
+                render();
+                notify('Поля сохранены');
+            }),
+        ),
     'filter-fields': () => fieldUI.filter(filters.field),
     'manage-tags': () => manageTags(),
-    'assign-tags': () => manageTags(idea),
+    'assign-tags': () => editIdeaMetadata(() => manageTags(idea)),
     'filter-tags': filterTags,
     library: () => viewLibrary('', true),
     filter: (control) => viewLibrary(control.dataset.status),

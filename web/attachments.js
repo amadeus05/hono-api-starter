@@ -139,21 +139,50 @@ export function mountAttachments(
         };
         showDialog(
             'Добавить материалы',
-            `<ul class="upload-queue"></ul>${assignment(currentVariantId)}<p data-upload-progress role="status" hidden></p>`,
+            `<ul class="upload-queue"></ul>${assignment(currentVariantId)}
+            <div class="upload-progress" data-upload-progress hidden>
+                <div class="upload-progress-header">
+                    <span id="upload-progress-label" role="status"></span><span data-upload-percent aria-hidden="true"></span>
+                </div>
+                <progress aria-labelledby="upload-progress-label" max="100" value="0"></progress>
+                <small data-upload-bytes></small>
+            </div>`,
             {
                 submitLabel: 'Загрузить',
                 submit: async ({ variantId }) => {
                     const progress = dialog.querySelector('[data-upload-progress]');
+                    const label = progress.querySelector('#upload-progress-label');
+                    const meter = progress.querySelector('progress');
+                    const percent = progress.querySelector('[data-upload-percent]');
+                    const bytes = progress.querySelector('[data-upload-bytes]');
                     progress.hidden = false;
                     const pending = [...queue];
                     const failures = [];
                     for (const [index, file] of pending.entries()) {
-                        progress.textContent = `Загрузка ${index + 1} из ${pending.length}…`;
+                        const position = `${index + 1} из ${pending.length}`;
+                        function updateProgress(uploaded, sent) {
+                            const loaded = Math.min(uploaded, file.size);
+                            const value = sent
+                                ? 100
+                                : Math.min(
+                                      99,
+                                      file.size ? Math.floor((loaded / file.size) * 100) : 0,
+                                  );
+                            const status = sent
+                                ? `Сохраняем файл ${position}…`
+                                : `Загрузка файла ${position}`;
+                            if (label.textContent !== status) label.textContent = status;
+                            meter.value = value;
+                            percent.textContent = `${value}%`;
+                            bytes.textContent = `${sizeLabel(loaded)} из ${sizeLabel(file.size)}`;
+                        }
+                        updateProgress(0, false);
                         try {
                             await client.uploadAttachment(
                                 ideaId,
                                 file,
                                 variantId ? Number(variantId) : null,
+                                updateProgress,
                             );
                             queue = queue.filter((entry) => entry !== file);
                         } catch (error) {

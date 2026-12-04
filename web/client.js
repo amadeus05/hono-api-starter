@@ -14,19 +14,42 @@ export class ApiError extends Error {
     }
 }
 
-export async function request(path, { token, method = 'GET', body, file } = {}) {
+export async function request(path, { token, method = 'GET', body } = {}) {
     const response = await fetch(`/api/v1${path}`, {
         method,
         headers: {
             ...(token && { Authorization: `Bearer ${token}` }),
             ...(body !== undefined && { 'Content-Type': 'application/json' }),
         },
-        body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
+        body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (response.status === 204) return;
     const data = await response.json();
     if (!response.ok) throw new ApiError(response.status, data);
     return data;
+}
+
+function uploadFile(path, token, file, onProgress) {
+    return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `/api/v1${path}`);
+        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.responseType = 'json';
+        xhr.upload.addEventListener('progress', (event) => onProgress?.(event.loaded, false));
+        xhr.upload.addEventListener('load', () => onProgress?.(file.size, true));
+        xhr.addEventListener('load', () => {
+            if (xhr.status >= 200 && xhr.status < 300 && xhr.response) resolve(xhr.response);
+            else
+                reject(
+                    new ApiError(xhr.status, xhr.response || { message: 'Сервер не принял файл.' }),
+                );
+        });
+        xhr.addEventListener('error', () =>
+            reject(new Error('Связь прервалась при загрузке файла.')),
+        );
+        xhr.addEventListener('abort', () => reject(new Error('Загрузка файла прервана.')));
+        xhr.send(file);
+    });
 }
 
 export function liveClient(token) {
@@ -45,14 +68,12 @@ export function liveClient(token) {
         updateIdea: (id, body) => write(idea(id), 'PATCH', body),
         deleteIdea: (id) => write(idea(id), 'DELETE'),
         attachments: (id) => get(attachments(id)),
-        uploadAttachment: (id, file, variantId) =>
-            request(
+        uploadAttachment: (id, file, variantId, onProgress) =>
+            uploadFile(
                 `${attachments(id)}?${new URLSearchParams({ name: file.name, ...(variantId && { variantId }) })}`,
-                {
-                    token,
-                    method: 'POST',
-                    file,
-                },
+                token,
+                file,
+                onProgress,
             ),
         updateAttachment: (id, attachmentId, body) =>
             write(`${attachments(id)}/${attachmentId}`, 'PATCH', body),
@@ -415,7 +436,7 @@ export function demoClient() {
                 data: attachments.filter((item) => item.ideaId === ideaId).map(presentAttachment),
             };
         },
-        async uploadAttachment(ideaId, file, variantId) {
+        async uploadAttachment(ideaId, file, variantId, onProgress) {
             const types = {
                 png: 'image/png',
                 jpg: 'image/jpeg',
@@ -456,6 +477,7 @@ export function demoClient() {
                 createdAt: now(),
             };
             attachments.unshift(item);
+            onProgress?.(file.size, true);
             return presentAttachment(item);
         },
         async updateAttachment(ideaId, id, body) {

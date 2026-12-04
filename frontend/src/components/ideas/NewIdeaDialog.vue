@@ -1,13 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue';
-import { stageOptions } from '../../models/Idea.model';
 import { useIdeaForm } from '../../composables/useIdeaForm';
 import { toast } from '../../composables/useToast';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import BaseSelect from '../ui/BaseSelect.vue';
-import FieldShell from '../ui/FieldShell.vue';
-import TextField from '../ui/TextField.vue';
+import IdeaFormFields from './IdeaFormFields.vue';
 
 const open = defineModel<boolean>({ required: true });
 const emit = defineEmits<{ created: [] }>();
@@ -49,36 +46,7 @@ async function submit() {
             novalidate
             @submit.prevent="submit"
         >
-            <TextField
-                v-model="form.workingTitle"
-                name="workingTitle"
-                label="Рабочее название"
-                maxlength="200"
-                placeholder="Что, если…?"
-                :errors="errors.workingTitle"
-                required
-                @update:model-value="clearError('workingTitle')"
-            />
-            <TextField
-                v-model="form.premise"
-                name="premise"
-                label="Задумка"
-                multiline
-                rows="3"
-                maxlength="2000"
-                placeholder="О чём этот мультфильм?"
-                :errors="errors.premise"
-                @update:model-value="clearError('premise')"
-            />
-            <FieldShell name="status" label="Этап" :errors="errors.status" v-slot="{ control }">
-                <BaseSelect
-                    v-model="form.status"
-                    v-bind="control"
-                    :options="stageOptions"
-                    :disabled="saving"
-                    @update:model-value="clearError('status')"
-                />
-            </FieldShell>
+            <IdeaFormFields :form="form" :errors="errors" :disabled="saving" @change="clearError" />
             <p v-if="error || errors.root?.[0]" class="studio-alert" role="alert">
                 {{ error || errors.root?.[0] }}
             </p>

@@ -13,6 +13,9 @@ const schema = z.object({
     premise: z.string().trim().max(2000, 'Максимум 2000 символов.'),
     status: z.enum(stages),
 });
+export const ideaEditSchema = schema.extend({
+    notes: z.string().max(5000, 'Максимум 5000 символов.'),
+});
 
 export function useIdeaForm() {
     return useResourceForm(ideasApi, {

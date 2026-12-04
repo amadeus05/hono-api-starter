@@ -4,15 +4,17 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { ArrowLeft, Lightbulb, Paperclip, Pencil, Plus } from '@lucide/vue';
 import { ApiError } from '../api/http';
 import { demoStudio, ideasApi } from '../api/ideasApi';
+import { createMetadataApi } from '../api/metadataApi';
 import { createScriptsApi } from '../api/scriptsApi';
 import { withPageLoading } from '../composables/usePageLoader';
 import { useSession } from '../composables/useSession';
 import { toast } from '../composables/useToast';
-import { stages, type Idea } from '../models/Idea.model';
+import { stages, type Idea, type IdeaUpdate } from '../models/Idea.model';
 import type { Script } from '../models/Script.model';
 import { ideaId, legacyIdeaUrl, libraryLocation } from '../router/ideaLocation';
 import BaseButton from '../components/ui/BaseButton.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
+import IdeaEditDialog from '../components/ideas/IdeaEditDialog.vue';
 import ScriptEditor from '../components/ideas/ScriptEditor.vue';
 import ScriptLabelDialog from '../components/ideas/ScriptLabelDialog.vue';
 import '../styles/editor.css';
@@ -26,12 +28,14 @@ const demo = computed(() => route.query.demo === '1');
 const needsAccount = computed(() => !demo.value && !profile.value);
 const back = computed(() => libraryLocation(router, route.query.from));
 const api = computed(() => createScriptsApi(id.value || 0, demo.value));
+const metadataApi = computed(() => createMetadataApi(demo.value));
 const idea = shallowRef<Idea>();
 const variants = ref<Script[]>([]);
 const activeScript = shallowRef<Script>();
 const editor = ref<InstanceType<typeof ScriptEditor>>();
 const creating = ref(false);
 const createOpen = ref(false);
+const editOpen = ref(false);
 const loading = ref(true);
 const loadingScript = ref(false);
 const error = ref('');
@@ -59,10 +63,13 @@ const recoveryKey = computed(() =>
 
 let ideaRequest: AbortController | undefined;
 let scriptRequest: AbortController | undefined;
+let deleted = false;
 
 async function loadIdea() {
     ideaRequest?.abort();
     scriptRequest?.abort();
+    deleted = false;
+    editOpen.value = false;
     idea.value = undefined;
     activeScript.value = undefined;
     variants.value = [];
@@ -125,7 +132,8 @@ async function loadScript() {
 }
 
 async function canLeave() {
-    if (!creating.value && (!editor.value || (await editor.value.prepareToLeave()))) return true;
+    if (deleted || (!creating.value && (!editor.value || (await editor.value.prepareToLeave()))))
+        return true;
     toast.warning(
         'Черновик ещё не сохранён',
         'Разреши конфликт или дождись завершения сохранения.',
@@ -157,22 +165,46 @@ async function createVariant(label: string, copy: boolean) {
     toast.success('Вариант создан', created.label);
 }
 
-function legacyUrl(section: 'materials' | 'edit') {
+function updateIdea(changes: IdeaUpdate) {
+    const target = idea.value;
+    if (!target) return Promise.reject(new Error('Идея недоступна.'));
+    return demo.value
+        ? demoStudio.updateIdea(target.id, changes)
+        : ideasApi.update(target.id, changes);
+}
+
+function replaceIdea(updated: Idea) {
+    if (idea.value?.id === updated.id) idea.value = updated;
+}
+
+async function deleteIdea() {
+    const target = idea.value;
+    if (!target || !(await canLeave())) throw new Error();
+    const isDemo = demo.value;
+    if (isDemo) await demoStudio.deleteIdea(target.id);
+    else await ideasApi.delete(target.id);
+    toast.success('Идея удалена', target.workingTitle);
+    if (idea.value?.id !== target.id || demo.value !== isDemo) return;
+    deleted = true;
+    editOpen.value = false;
+    await router.replace(back.value);
+}
+
+function legacyUrl() {
     if (!id.value) return '#';
     return legacyIdeaUrl(id.value, {
         demo: demo.value ? '1' : undefined,
         script: selectedId.value === undefined ? undefined : String(selectedId.value),
-        view: section === 'materials' ? 'materials' : undefined,
-        edit: section === 'edit' ? '1' : undefined,
+        view: 'materials',
         returnTo: import.meta.env.DEV ? undefined : router.resolve(route.fullPath).href,
     });
 }
 
-async function openLegacy(event: MouseEvent, section: 'materials' | 'edit') {
+async function openLegacy(event: MouseEvent) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
         return;
     event.preventDefault();
-    if (await canLeave()) window.location.assign(legacyUrl(section));
+    if (await canLeave()) window.location.assign(legacyUrl());
 }
 
 watch(
@@ -182,7 +214,7 @@ watch(
     },
     { immediate: true },
 );
-watch([idea, selectedId], () => {
+watch([() => idea.value?.id, selectedId], () => {
     void loadScript();
 });
 onBeforeRouteLeave(canLeave);
@@ -248,13 +280,9 @@ onScopeDispose(() => {
                         >
                     </div>
                 </div>
-                <a
-                    class="button button--secondary"
-                    :href="legacyUrl('edit')"
-                    @click="openLegacy($event, 'edit')"
-                >
-                    <Pencil :size="16" aria-hidden="true" />Редактировать
-                </a>
+                <BaseButton variant="secondary" @click="editOpen = true">
+                    <template #leading><Pencil /></template>Редактировать
+                </BaseButton>
             </header>
             <details v-if="idea.notes" class="studio-surface detail-notes">
                 <summary>Заметки</summary>
@@ -265,11 +293,7 @@ onScopeDispose(() => {
                 <span class="script-selected-section" aria-current="page"
                     ><Pencil :size="16" aria-hidden="true" />Сценарии</span
                 >
-                <a
-                    class="button button--ghost"
-                    :href="legacyUrl('materials')"
-                    @click="openLegacy($event, 'materials')"
-                >
+                <a class="button button--ghost" :href="legacyUrl()" @click="openLegacy">
                     <Paperclip :size="17" aria-hidden="true" />Материалы
                 </a>
             </nav>
@@ -335,6 +359,15 @@ onScopeDispose(() => {
                 </EmptyState>
             </div>
 
+            <IdeaEditDialog
+                :key="idea.id"
+                v-model="editOpen"
+                :idea="idea"
+                :api="metadataApi"
+                :update="updateIdea"
+                :remove="deleteIdea"
+                @updated="replaceIdea"
+            />
             <ScriptLabelDialog
                 v-model="createOpen"
                 title="Новый вариант"

@@ -10,9 +10,13 @@ import {
     DialogTrigger,
 } from 'reka-ui';
 import { X } from '@lucide/vue';
+import { inject, provide } from 'vue';
 import BaseButton from './BaseButton.vue';
 
 const open = defineModel<boolean>({ required: true });
+const depth = inject('studio-dialog-depth', 0);
+provide('studio-dialog-depth', depth + 1);
+const layer = { '--dialog-depth': depth };
 withDefaults(
     defineProps<{
         title: string;
@@ -32,8 +36,8 @@ function updateOpen(value: boolean) {
     <DialogRoot :open="open" @update:open="!busy && updateOpen($event)">
         <DialogTrigger v-if="$slots.trigger" as-child><slot name="trigger" /></DialogTrigger>
         <DialogPortal>
-            <DialogOverlay class="dialog-overlay" />
-            <DialogContent :class="['dialog', 'dialog--' + side]">
+            <DialogOverlay class="dialog-overlay" :style="layer" />
+            <DialogContent :class="['dialog', 'dialog--' + side]" :style="layer">
                 <header class="dialog-head">
                     <div>
                         <DialogTitle class="dialog-title">{{ title }}</DialogTitle>
@@ -54,7 +58,9 @@ function updateOpen(value: boolean) {
                     </DialogClose>
                 </header>
                 <div v-if="$slots.default" class="dialog-body"><slot /></div>
-                <footer v-if="$slots.footer" class="dialog-actions"><slot name="footer" /></footer>
+                <footer v-if="$slots.footer" class="dialog-actions">
+                    <slot name="footer" />
+                </footer>
             </DialogContent>
         </DialogPortal>
     </DialogRoot>

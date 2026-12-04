@@ -5,7 +5,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router';
 
 const props = withDefaults(
     defineProps<{
-        variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'navigation';
+        variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'navigation' | 'dashed';
         size?: 'sm' | 'md' | 'lg';
         type?: 'button' | 'submit';
         disabled?: boolean;

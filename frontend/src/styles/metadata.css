@@ -1,0 +1,97 @@
+.metadata-inline-actions,
+.metadata-row-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.metadata-list {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.metadata-row,
+.metadata-inline-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.metadata-row {
+    min-height: 54px;
+    padding-block: 6px;
+}
+
+.metadata-list > li + li {
+    border-top: 1px solid var(--line);
+}
+
+.metadata-list > .metadata-property {
+    padding-block: 4px;
+}
+
+.metadata-choice {
+    min-width: 0;
+}
+
+.metadata-choice[aria-pressed='true'] {
+    color: var(--accent-hover);
+    background: var(--accent-soft);
+}
+
+.metadata-choice .idea-tag {
+    font-size: inherit;
+}
+
+.metadata-color {
+    width: 12px;
+    height: 12px;
+    padding: 0;
+    border: 1px solid currentColor;
+}
+
+.metadata-inline {
+    padding-block: 8px 12px;
+}
+
+.metadata-inline-actions {
+    justify-content: flex-end;
+}
+
+.metadata-property-value {
+    min-width: 0;
+    display: grid;
+    gap: 3px;
+    overflow-wrap: anywhere;
+}
+
+.metadata-property-value small {
+    color: var(--muted);
+}
+
+.metadata-property-value small,
+.metadata-property-value a span {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.metadata-property-value a {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--accent-hover);
+}
+
+.metadata-property-value a svg {
+    flex: none;
+}
+
+.metadata-row-actions {
+    flex: none;
+}

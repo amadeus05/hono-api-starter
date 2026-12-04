@@ -29,6 +29,15 @@ export type Field = {
     kind: (typeof fieldKinds)[number];
     options: string[];
 };
+export type FieldValue = string | number | boolean | null;
+export type FieldDefinition = Omit<Field, 'id'>;
+type FieldWrite = { definition: FieldDefinition; value: FieldValue };
+export type FieldChanges = {
+    values: { fieldId: number; value: FieldValue }[];
+    newFields: FieldWrite[];
+    editedFields: (FieldWrite & { fieldId: number })[];
+    deletedFieldIds: number[];
+};
 
 export interface Idea {
     id: number;
@@ -39,10 +48,12 @@ export interface Idea {
     createdAt: string;
     updatedAt: string;
     tags: Tag[];
+    fields?: Record<number, FieldValue>;
 }
 
 export type IdeaStore = Pick<Idea, 'workingTitle' | 'premise' | 'status'>;
-export type IdeaUpdate = Partial<IdeaStore>;
+export type IdeaEdit = IdeaStore & Pick<Idea, 'notes'>;
+export type IdeaUpdate = Partial<IdeaEdit>;
 export type MetadataQuery = {
     tagId?: number;
     tagScope?: Scope;

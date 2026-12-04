@@ -2,7 +2,8 @@
 import { computed, onScopeDispose, ref } from 'vue';
 import { Layers3, Tag as TagIcon } from '@lucide/vue';
 import type { LocationQueryRaw } from 'vue-router';
-import { listFields, listTags } from '../../api/ideasApi';
+import { createMetadataApi } from '../../api/metadataApi';
+import { useSession } from '../../composables/useSession';
 import type { Field, IdeaQuery, Scope, Tag } from '../../models/Idea.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -12,6 +13,8 @@ import TextField from '../ui/TextField.vue';
 
 const props = defineProps<{ query: IdeaQuery }>();
 const emit = defineEmits<{ apply: [patch: LocationQueryRaw] }>();
+const { profile } = useSession();
+const api = computed(() => createMetadataApi(!profile.value));
 
 const tags = ref<Tag[]>([]);
 const fields = ref<Field[]>([]);
@@ -55,7 +58,7 @@ onScopeDispose(() => requests.abort());
 async function loadTags() {
     tagError.value = '';
     try {
-        tags.value = (await listTags(requests.signal)).data;
+        tags.value = (await api.value.listTags(requests.signal)).data;
     } catch {
         if (!requests.signal.aborted) tagError.value = 'Не удалось загрузить теги.';
     }
@@ -64,7 +67,7 @@ async function loadTags() {
 async function loadFields() {
     fieldError.value = '';
     try {
-        fields.value = (await listFields(requests.signal)).data;
+        fields.value = (await api.value.listFields(requests.signal)).data;
     } catch {
         if (!requests.signal.aborted) fieldError.value = 'Не удалось загрузить поля.';
     }

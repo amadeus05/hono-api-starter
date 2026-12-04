@@ -5,6 +5,7 @@ export class ApiError extends Error {
         public readonly status: number,
         message: string,
         public readonly fieldErrors: Record<string, FieldIssue[]> = {},
+        public readonly code?: string,
     ) {
         super(message);
         this.name = 'ApiError';
@@ -67,7 +68,8 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
                 if (valid.length) fields[name] = valid;
             }
         }
-        throw new ApiError(response.status, message, fields);
+        const code = typeof payload?.code === 'string' ? payload.code : undefined;
+        throw new ApiError(response.status, message, fields, code);
     }
 
     return {

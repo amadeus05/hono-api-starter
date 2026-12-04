@@ -135,6 +135,15 @@ p {
     border-color: #cbbdee;
     background: var(--surface-subtle);
 }
+.button--dashed {
+    border: 1px dashed var(--line-strong);
+    color: var(--accent-hover);
+    background: var(--surface);
+}
+.button--dashed:hover {
+    border-color: var(--ring);
+    background: var(--accent-soft);
+}
 .button--ghost {
     color: var(--muted);
     background: transparent;
@@ -425,11 +434,11 @@ p {
 .dialog-overlay {
     position: fixed;
     inset: 0;
-    z-index: var(--z-overlay);
+    z-index: calc(var(--z-overlay) + var(--dialog-depth, 0) * 2);
 }
 .dialog {
     position: fixed;
-    z-index: calc(var(--z-overlay) + 1);
+    z-index: calc(var(--z-overlay) + var(--dialog-depth, 0) * 2 + 1);
     display: flex;
     flex-direction: column;
     max-width: calc(100vw - 24px);
@@ -449,9 +458,18 @@ p {
 .dialog--left,
 .dialog--right {
     width: 420px;
+    max-width: 100vw;
     max-height: none;
     inset-block: 0;
+    overflow: hidden;
     border-radius: 0;
+}
+.dialog:is(.dialog--left, .dialog--right) .dialog-body {
+    min-height: 0;
+    overflow: auto;
+}
+.dialog:is(.dialog--left, .dialog--right) :is(.dialog-head, .dialog-actions) {
+    flex-shrink: 0;
 }
 .dialog--left {
     inset-inline-start: 0;

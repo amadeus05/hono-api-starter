@@ -59,6 +59,20 @@ export function createIdeaRoutes() {
     );
     routes.delete('/:id/attachments/:attachmentId', attachmentParams, attachments.delete);
     routes.put(
+        '/:id/attachments/:attachmentId/tags',
+        attachmentParams,
+        smallBody,
+        validate(IdeaTagsSchema),
+        attachments.updateTags,
+    );
+    routes.put(
+        '/:id/attachments/:attachmentId/fields',
+        attachmentParams,
+        bodyLimit({ maxSize: 640 * 1024 }),
+        validate(IdeaFieldsSchema),
+        attachments.updateFields,
+    );
+    routes.put(
         '/:id/fields',
         bodyLimit({ maxSize: 640 * 1024 }),
         validate(IdeaFieldsSchema),

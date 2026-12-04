@@ -131,3 +131,104 @@ it('rejects mislabeled files, limits uploads, and isolates served SVGs', async (
     expect((await call(`/users/${id}`, owner, 'DELETE')).status).toBe(204);
     expect(await readdir(test.container.config.MEDIA_DIRECTORY)).toEqual([]);
 });
+
+it('uses shared metadata on materials and matches combined filters on the same file', async () => {
+    const owner = await register('owner');
+    const other = await register('other');
+    const ideaId = await createIdea(owner);
+    const anotherIdea = await createIdea(owner);
+    const bytes = new Uint8Array([0xff, 0xfb, 0x90, 0x64, 1, 2, 3, 4]);
+    const first = await (await upload(ideaId, owner, 'Дубль 1.mp3', bytes)).json();
+    const second = await (await upload(ideaId, owner, 'Дубль 2.mp3', bytes)).json();
+    const tag = await (
+        await call('/tags', owner, 'POST', { name: 'Финальная озвучка', color: 'green' })
+    ).json();
+    const foreignTag = await (await call('/tags', other, 'POST', { name: 'Чужой тег' })).json();
+    const narrator = await (
+        await call('/fields', owner, 'POST', {
+            name: 'Диктор',
+            kind: 'select',
+            options: ['Маша', 'Саша'],
+        })
+    ).json();
+    const seconds = await (
+        await call('/fields', owner, 'POST', { name: 'Секунды', kind: 'number' })
+    ).json();
+    const root = `/ideas/${ideaId}/attachments`;
+    const firstTags = `${root}/${first.id}/tags`;
+    const firstFields = `${root}/${first.id}/fields`;
+    const tagResult = await call(firstTags, owner, 'PUT', { tagIds: [tag.id] });
+    expect(tagResult.status).toBe(200);
+    expect(await tagResult.json()).toMatchObject({ tags: [tag] });
+    expect((await call(firstTags, owner, 'PUT', { tagIds: [foreignTag.id] })).status).toBe(404);
+    expect((await call(firstFields, other, 'PUT', { values: [] })).status).toBe(404);
+    expect(
+        (
+            await call(`/ideas/${anotherIdea}/attachments/${first.id}/fields`, owner, 'PUT', {
+                values: [],
+            })
+        ).status,
+    ).toBe(404);
+    expect(
+        (
+            await call(firstFields, owner, 'PUT', {
+                values: [
+                    { fieldId: narrator.id, value: 'Маша' },
+                    { fieldId: seconds.id, value: 85 },
+                ],
+            })
+        ).status,
+    ).toBe(200);
+    expect(
+        (
+            await call(`${root}/${second.id}/fields`, owner, 'PUT', {
+                values: [{ fieldId: narrator.id, value: 'Саша' }],
+            })
+        ).status,
+    ).toBe(200);
+
+    const count = async (filters: Record<string, string>) => {
+        const response = await call('/ideas?' + new URLSearchParams(filters), owner);
+        expect(response.status).toBe(200);
+        const result = await response.json();
+        return result.meta.total;
+    };
+    expect(await count({ tagId: String(tag.id) })).toBe(0);
+    expect(await count({ search: 'финальная ОЗВУЧКА' })).toBe(1);
+    expect(await count({ tagId: String(tag.id), tagScope: 'attachment' })).toBe(1);
+    expect(
+        await count({
+            fieldId: String(seconds.id),
+            fieldScope: 'attachment',
+            fieldMin: '80',
+            fieldMax: '90',
+        }),
+    ).toBe(1);
+    const combined = {
+        tagId: String(tag.id),
+        tagScope: 'attachment',
+        fieldId: String(narrator.id),
+        fieldScope: 'attachment',
+    };
+    expect(await count({ ...combined, fieldValue: 'Саша' })).toBe(0);
+    expect(await count({ ...combined, fieldValue: 'Маша' })).toBe(1);
+
+    const conflict = await call(`/ideas/${ideaId}/fields`, owner, 'PUT', {
+        values: [],
+        editedFields: [
+            { fieldId: narrator.id, definition: { name: 'Диктор', kind: 'text' }, value: 'Маша' },
+        ],
+    });
+    expect(conflict.status).toBe(409);
+    expect(await conflict.json()).toMatchObject({ code: 'FIELD_IN_USE' });
+    expect((await (await call(root, owner)).json()).data).toMatchObject([
+        { id: second.id, fields: { [narrator.id]: 'Саша' } },
+        { id: first.id, tags: [tag], fields: { [narrator.id]: 'Маша', [seconds.id]: 85 } },
+    ]);
+    expect((await call(`/tags/${tag.id}`, owner, 'DELETE')).status).toBe(204);
+    expect((await call(`/fields/${narrator.id}`, owner, 'DELETE')).status).toBe(204);
+    expect((await (await call(root, owner)).json()).data).toMatchObject([
+        { id: second.id, fields: {} },
+        { id: first.id, tags: [], fields: { [seconds.id]: 85 } },
+    ]);
+});

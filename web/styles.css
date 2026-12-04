@@ -1558,6 +1558,29 @@ h1 {
     overflow-wrap: anywhere;
     white-space: pre-wrap;
 }
+.material-metadata {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 11px;
+}
+.material-metadata-actions {
+    display: flex;
+    gap: 6px;
+    margin-inline-start: auto;
+}
+.material-metadata-actions .button {
+    min-height: 32px;
+    padding: 4px 8px;
+    font-size: 0.78rem;
+}
+.material-metadata-actions .count {
+    min-width: 19px;
+    padding: 2px 4px;
+    font-size: 0.69rem;
+}
 .material-video {
     min-height: 34px;
     margin-top: 8px;

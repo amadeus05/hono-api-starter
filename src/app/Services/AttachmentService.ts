@@ -6,6 +6,8 @@ import type { Container } from '../../core/container';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
 import { ideas, scriptVariants } from '../../database/schema/ideas';
 import { media } from '../../database/schema/media';
+import { attachmentTags, tags, type Tag } from '../../database/schema/tags';
+import type { FieldValue } from '../../database/schema/customFields';
 import { MediaStorage } from '../../infrastructure/storage/MediaStorage';
 import {
     attachmentTooLarge,
@@ -13,7 +15,10 @@ import {
     readAttachment,
 } from '../../infrastructure/storage/attachmentFormats';
 import type { AttachmentUpdate, AttachmentUpload } from '../Http/Requests/AttachmentRequests';
+import type { IdeaFieldChanges } from '../Http/Requests/FieldRequests';
 import { MediaService } from './MediaService';
+import { FieldValueService } from './FieldValueService';
+import { tagColumns, TagService } from './TagService';
 
 const ticketIssuer = 'what-if-attachment';
 const columns = {
@@ -46,7 +51,7 @@ export class AttachmentService {
         const rows: Attachment[] = await this.query(this.db)
             .where(and(eq(ideas.ownerId, ownerId), eq(ideaAttachments.ideaId, ideaId)))
             .orderBy(desc(ideaAttachments.id));
-        return Promise.all(rows.map((item) => this.present(item)));
+        return this.withMetadata(ownerId, rows);
     }
 
     async upload(
@@ -113,7 +118,50 @@ export class AttachmentService {
             }
             return this.find(db, ownerId, id, ideaId);
         });
-        return this.present(item);
+        const [updated] = await this.withMetadata(ownerId, [item]);
+        return updated;
+    }
+
+    async setTags(ownerId: number, ideaId: number, id: number, tagIds: number[]) {
+        const unique = [...new Set(tagIds)];
+        const item = await this.db.transaction(async (db) => {
+            const current = await this.find(db, ownerId, id, ideaId);
+            await new TagService(db, ownerId).requireOwned(unique);
+            await db.delete(attachmentTags).where(eq(attachmentTags.attachmentId, id));
+            if (unique.length)
+                await db
+                    .insert(attachmentTags)
+                    .values(unique.map((tagId) => ({ attachmentId: id, tagId })));
+            return current;
+        });
+        const [updated] = await this.withMetadata(ownerId, [item]);
+        return updated;
+    }
+
+    async setFields(ownerId: number, ideaId: number, id: number, changes: IdeaFieldChanges) {
+        await new FieldValueService(this.db, ownerId, 'attachment').set(id, changes, ideaId);
+        const item = await this.find(this.db, ownerId, id, ideaId);
+        const [updated] = await this.withMetadata(ownerId, [item]);
+        return updated;
+    }
+
+    private async withMetadata(ownerId: number, rows: Attachment[]) {
+        if (!rows.length) return [];
+        const ids = rows.map(({ id }) => id);
+        const [tagged, fields] = await Promise.all([
+            this.db
+                .select({ attachmentId: attachmentTags.attachmentId, ...tagColumns })
+                .from(attachmentTags)
+                .innerJoin(tags, and(eq(tags.id, attachmentTags.tagId), eq(tags.ownerId, ownerId)))
+                .where(inArray(attachmentTags.attachmentId, ids))
+                .orderBy(tags.normalizedName),
+            new FieldValueService(this.db, ownerId, 'attachment').list(ids),
+        ]);
+        const byAttachment = new Map(ids.map((id) => [id, [] as Tag[]]));
+        for (const { attachmentId, ...tag } of tagged) byAttachment.get(attachmentId)?.push(tag);
+        return Promise.all(
+            rows.map((item) => this.present(item, byAttachment.get(item.id), fields.get(item.id))),
+        );
     }
 
     async delete(ownerId: number, ideaId: number, id: number) {
@@ -247,13 +295,11 @@ export class AttachmentService {
         if (!variant) throw AppException.resourceNotFound();
     }
 
-    private async present({
-        id,
-        ownerId,
-        fileName: _fileName,
-        mediaId: _mediaId,
-        ...item
-    }: Attachment) {
+    private async present(
+        { id, ownerId, fileName: _fileName, mediaId: _mediaId, ...item }: Attachment,
+        tags: Tag[] = [],
+        fields: Record<number, FieldValue> = {},
+    ) {
         const ticket = await sign(
             {
                 iss: ticketIssuer,
@@ -265,7 +311,7 @@ export class AttachmentService {
             'HS256',
         );
         const url = `/api/v1/idea-files/${id}?ticket=${encodeURIComponent(ticket)}`;
-        return { ...item, id, url, downloadUrl: `${url}&download=1` };
+        return { ...item, id, tags, fields, url, downloadUrl: `${url}&download=1` };
     }
 }
 

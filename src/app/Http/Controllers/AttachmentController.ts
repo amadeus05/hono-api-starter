@@ -3,6 +3,7 @@ import { BaseController } from '../../../core/BaseController';
 import type { AppEnv } from '../../../env';
 import { AttachmentService } from '../../Services/AttachmentService';
 import type { AttachmentUpdate, AttachmentUpload } from '../Requests/AttachmentRequests';
+import type { IdeaFieldChanges } from '../Requests/FieldRequests';
 
 export class AttachmentController extends BaseController {
     private service(c: Context<AppEnv>) {
@@ -40,6 +41,28 @@ export class AttachmentController extends BaseController {
         const { attachmentId } = this.validated<{ attachmentId: number }>(c, 'param');
         await this.service(c).delete(this.userId(c), this.id(c), attachmentId);
         return c.body(null, 204);
+    };
+
+    updateTags = async (c: Context<AppEnv>) => {
+        const { attachmentId } = this.validated<{ attachmentId: number }>(c, 'param');
+        const { tagIds } = this.validated<{ tagIds: number[] }>(c);
+        c.header('Cache-Control', 'private, no-store');
+        return c.json(
+            await this.service(c).setTags(this.userId(c), this.id(c), attachmentId, tagIds),
+        );
+    };
+
+    updateFields = async (c: Context<AppEnv>) => {
+        const { attachmentId } = this.validated<{ attachmentId: number }>(c, 'param');
+        c.header('Cache-Control', 'private, no-store');
+        return c.json(
+            await this.service(c).setFields(
+                this.userId(c),
+                this.id(c),
+                attachmentId,
+                this.validated<IdeaFieldChanges>(c),
+            ),
+        );
     };
 
     file = async (c: Context<AppEnv>) =>

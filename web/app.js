@@ -1,6 +1,6 @@
 import { ApiError, demoClient, liveClient, request, stages } from './client.js';
 import { icon } from './icons.js';
-import { createFieldUI } from './fields.js';
+import { createFieldUI, metadataScopePicker } from './fields.js';
 import { mountAttachments } from './attachments.js';
 
 const app = document.querySelector('#app');
@@ -79,7 +79,7 @@ const formatDate = (value) => date.format(new Date(value)).replace('.', '');
 function message(error) {
     if (error?.data?.code === 'FIELD_NAME_CONFLICT') return 'Поле с таким названием уже есть.';
     if (error?.data?.code === 'FIELD_IN_USE')
-        return 'Поле используется в других идеях. Их значения должны подходить к новому типу или списку.';
+        return 'Поле используется в других идеях или материалах. Их значения должны подходить к новому типу или списку.';
     if (error?.data?.code === 'INVALID_FIELD_VALUE')
         return 'Значение не подходит для выбранного поля.';
     if (error?.data?.code === 'TAG_NAME_CONFLICT') return 'Тег с таким названием уже есть.';
@@ -163,8 +163,8 @@ function library() {
             <div class="section-heading">
                 <div class="section-title"><h2 id="library-title">${filters.search ? 'Результаты поиска' : filters.status ? stages[filters.status] : 'Все идеи'}</h2><span id="idea-count" class="count" hidden></span></div>
                 <div class="library-controls">
-                    ${button('filter-fields', filters.field ? escape(filters.field.name) : 'Поле', 'layers', `tag-filter ${filters.field ? 'tag-filter-active' : 'secondary'}`)}
-                    ${button('filter-tags', filters.tag ? escape(filters.tag.name) : 'Тег', 'tag', `tag-filter ${filters.tag ? 'tag-filter-active' : 'secondary'}`)}
+                    ${button('filter-fields', filters.field ? (filters.field.query.fieldScope === 'attachment' ? 'Файл · ' : '') + escape(filters.field.name) : 'Поле', 'layers', `tag-filter ${filters.field ? 'tag-filter-active' : 'secondary'}`)}
+                    ${button('filter-tags', filters.tag ? (filters.tag.scope === 'attachment' ? 'Файл · ' : '') + escape(filters.tag.name) : 'Тег', 'tag', `tag-filter ${filters.tag ? 'tag-filter-active' : 'secondary'}`)}
                     <div class="sort-picker">
                         <button type="button" class="sort-control" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-options" aria-labelledby="sort-label sort-value">
                             <span id="sort-label" class="visually-hidden">Сортировка</span>
@@ -256,7 +256,7 @@ async function refreshLibrary() {
         sort_by: filters.order,
         sort_direction: filters.order === 'workingTitle' ? 'asc' : 'desc',
         ...(filters.status && { status: filters.status }),
-        ...(filters.tag && { tagId: filters.tag.id }),
+        ...(filters.tag && { tagId: filters.tag.id, tagScope: filters.tag.scope ?? 'idea' }),
         ...filters.field?.query,
         ...(filters.search.trim() && { search: filters.search.trim() }),
     };
@@ -376,6 +376,17 @@ function render() {
             showDialog,
             notify,
             message,
+            tagChip,
+            editTags: (item) => manageTags(item, undefined, 'attachment'),
+            editFields: (item) =>
+                fieldUI.values(
+                    item,
+                    () => {
+                        render();
+                        notify('Поля материала сохранены');
+                    },
+                    'attachment',
+                ),
         });
     } else if (idea) renderSaveStatus();
     else {
@@ -573,7 +584,11 @@ dialog.addEventListener('close', () => {
     if (!dialog.open) ++dialogRevision;
 });
 
-async function manageTags(target = null, selected = target?.tags?.map(({ id }) => id) || []) {
+async function manageTags(
+    target = null,
+    selected = target?.tags?.map(({ id }) => id) || [],
+    scope = 'idea',
+) {
     const { data: catalog } = await client.tags();
     const tagRows = catalog
         .map(
@@ -589,7 +604,7 @@ async function manageTags(target = null, selected = target?.tags?.map(({ id }) =
         .join('');
 
     showDialog(
-        target ? 'Теги идеи' : 'Справочник тегов',
+        target ? (scope === 'attachment' ? 'Теги материала' : 'Теги идеи') : 'Справочник тегов',
         catalog.length
             ? `<div class="tag-catalog">${tagRows}</div>`
             : '<p>Здесь будут теги, которые можно использовать повторно.</p>',
@@ -599,11 +614,13 @@ async function manageTags(target = null, selected = target?.tags?.map(({ id }) =
             submit: target
                 ? async (values) => {
                       const tagIds = Object.values(values).map(Number);
-                      const updated = await client.setIdeaTags(target.id, tagIds);
-                      if (idea?.id === target.id) {
-                          idea = updated;
-                          render();
+                      if (scope === 'attachment')
+                          await client.setAttachmentTags(target.ideaId, target.id, tagIds);
+                      else {
+                          const updated = await client.setIdeaTags(target.id, tagIds);
+                          if (idea?.id === target.id) idea = updated;
                       }
+                      render();
                       notify('Теги сохранены');
                   }
                 : undefined,
@@ -614,7 +631,7 @@ async function manageTags(target = null, selected = target?.tags?.map(({ id }) =
         const form = dialog.querySelector('form');
         const checked = target ? [...new FormData(form).values()].map(Number) : [];
         tagForm(tag, (created) =>
-            manageTags(target, target && created ? [...checked, created.id] : checked),
+            manageTags(target, target && created ? [...checked, created.id] : checked, scope),
         );
     };
     dialog.querySelector('[data-new-tag]').addEventListener('click', () => edit());
@@ -649,7 +666,7 @@ function tagForm(tag, back) {
                 const saved = tag
                     ? await client.updateTag(tag.id, data)
                     : await client.createTag(data);
-                if (filters.tag?.id === saved.id) filters.tag = saved;
+                if (filters.tag?.id === saved.id) filters.tag = { ...filters.tag, ...saved };
                 if (idea?.tags?.some(({ id }) => id === saved.id)) {
                     idea = {
                         ...idea,
@@ -669,7 +686,7 @@ function tagForm(tag, back) {
     dialog.querySelector('[data-delete-tag]')?.addEventListener('click', () => {
         showDialog(
             'Удалить тег?',
-            `<p>«${escape(tag.name)}» исчезнет из справочника и со всех идей.</p>`,
+            `<p>«${escape(tag.name)}» исчезнет из справочника и со всех идей и материалов.</p>`,
             {
                 side: 'left',
                 submitLabel: 'Удалить тег',
@@ -694,15 +711,16 @@ async function filterTags() {
     const { data: catalog } = await client.tags();
     showDialog(
         'Фильтр по тегу',
-        `<div class="tag-catalog">
+        `${metadataScopePicker(filters.tag?.scope)}<div class="tag-catalog">
         <button type="button" class="tag-filter-choice" data-filter-tag=""><span>Все теги</span>${filters.tag ? '' : icon('check', 17)}</button>
         ${catalog.map((tag) => `<button type="button" class="tag-filter-choice" data-filter-tag="${tag.id}">${tagChip(tag)}${filters.tag?.id === tag.id ? icon('check', 17) : ''}</button>`).join('')}
         </div>${catalog.length ? '' : '<p>Создай первый тег и назначь его идее.</p>'}`,
     );
     dialog.querySelectorAll('[data-filter-tag]').forEach((control) => {
         control.addEventListener('click', () => {
-            filters.tag =
-                catalog.find(({ id }) => id === Number(control.dataset.filterTag)) || null;
+            const tag = catalog.find(({ id }) => id === Number(control.dataset.filterTag));
+            const scope = dialog.querySelector('[name=metadataScope]:checked').value;
+            filters.tag = tag ? { ...tag, scope } : null;
             filters.page = 1;
             closeDialog();
             render();

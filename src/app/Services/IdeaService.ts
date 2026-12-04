@@ -3,11 +3,12 @@ import { AppException } from '../../core/AppException';
 import { BaseCrudService } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { ideas, type Idea } from '../../database/schema/ideas';
+import { ideaAttachments } from '../../database/schema/ideaAttachments';
 import type { FieldValue } from '../../database/schema/customFields';
-import { ideaTags, tags, type Tag } from '../../database/schema/tags';
+import { attachmentTags, ideaTags, tags, type Tag } from '../../database/schema/tags';
 import type { CreateIdeaDto, IdeaQuery } from '../Http/Requests/IdeaRequests';
-import { normalizeTag, tagColumns } from './TagService';
-import { IdeaFieldService } from './IdeaFieldService';
+import { normalizeTag, tagColumns, TagService } from './TagService';
+import { FieldValueService } from './FieldValueService';
 import { AttachmentService } from './AttachmentService';
 import { MediaService } from './MediaService';
 
@@ -45,7 +46,11 @@ export class IdeaService extends BaseCrudService<
     }
 
     override async index(params: Partial<IdeaQuery>) {
-        const fieldFilter = await new IdeaFieldService(this.db, this.ownerId).filter(params);
+        const scope = params.fieldScope ?? 'idea';
+        const fieldFilter = await new FieldValueService(this.db, this.ownerId, scope).filter(
+            params,
+            scope === 'attachment' ? ideaAttachments.id : ideas.id,
+        );
         return super.index({ ...params, fieldFilter });
     }
 
@@ -53,17 +58,27 @@ export class IdeaService extends BaseCrudService<
         status,
         search,
         tagId,
+        tagScope,
+        fieldScope,
         fieldFilter,
     }: Partial<IdeaQuery> & { fieldFilter?: SQL }) {
         const filters = [];
-        if (fieldFilter) filters.push(fieldFilter);
+        if (fieldFilter && fieldScope !== 'attachment') filters.push(fieldFilter);
         if (status) filters.push(eq(ideas.status, status));
-        if (tagId) {
+        if (tagId && tagScope !== 'attachment') {
             filters.push(
                 exists(
                     this.tagQuery().where(and(eq(ideaTags.ideaId, ideas.id), eq(tags.id, tagId))),
                 ),
             );
+        }
+        const attachmentField = fieldScope === 'attachment' ? fieldFilter : undefined;
+        const attachmentTag =
+            tagId && tagScope === 'attachment'
+                ? exists(this.attachmentTagQuery(eq(tags.id, tagId)))
+                : undefined;
+        if (attachmentField || attachmentTag) {
+            filters.push(exists(this.attachmentQuery(attachmentTag, attachmentField)));
         }
         if (search) {
             const term = search.toLowerCase();
@@ -73,11 +88,33 @@ export class IdeaService extends BaseCrudService<
                     sql`instr(${tags.normalizedName}, ${normalizeTag(search)}) > 0`,
                 ),
             );
+            const matchingMaterial = this.attachmentQuery(
+                exists(
+                    this.attachmentTagQuery(
+                        sql`instr(${tags.normalizedName}, ${normalizeTag(search)}) > 0`,
+                    ),
+                ),
+            );
             filters.push(
-                sql`(instr(${ideas.titleSearch}, ${term}) > 0 or instr(${ideas.premiseSearch}, ${term}) > 0 or ${exists(matchingTag)})`,
+                sql`(instr(${ideas.titleSearch}, ${term}) > 0 or instr(${ideas.premiseSearch}, ${term}) > 0 or ${exists(matchingTag)} or ${exists(matchingMaterial)})`,
             );
         }
         return filters;
+    }
+
+    private attachmentQuery(...filters: (SQL | undefined)[]) {
+        return this.db
+            .select({ id: ideaAttachments.id })
+            .from(ideaAttachments)
+            .where(and(eq(ideaAttachments.ideaId, ideas.id), ...filters));
+    }
+
+    private attachmentTagQuery(filter: SQL) {
+        return this.db
+            .select({ id: attachmentTags.tagId })
+            .from(attachmentTags)
+            .innerJoin(tags, and(eq(tags.id, attachmentTags.tagId), eq(tags.ownerId, this.ownerId)))
+            .where(and(eq(attachmentTags.attachmentId, ideaAttachments.id), filter));
     }
 
     private tagQuery() {
@@ -92,7 +129,7 @@ export class IdeaService extends BaseCrudService<
         const ids = items.map(({ id }) => id);
         const [tagged, fieldValues] = await Promise.all([
             this.tagQuery().where(inArray(ideaTags.ideaId, ids)).orderBy(tags.normalizedName),
-            new IdeaFieldService(this.db, this.ownerId).list(ids),
+            new FieldValueService(this.db, this.ownerId).list(ids),
         ]);
         const byIdea = new Map(items.map(({ id }) => [id, [] as Tag[]]));
         for (const { ideaId, ...tag } of tagged) byIdea.get(ideaId)?.push(tag);
@@ -111,13 +148,7 @@ export class IdeaService extends BaseCrudService<
                 .from(ideas)
                 .where(this.whereForId(ideaId));
             if (!idea) throw AppException.resourceNotFound();
-            if (uniqueIds.length) {
-                const owned = await db
-                    .select({ id: tags.id })
-                    .from(tags)
-                    .where(and(eq(tags.ownerId, this.ownerId), inArray(tags.id, uniqueIds)));
-                if (owned.length !== uniqueIds.length) throw AppException.resourceNotFound();
-            }
+            await new TagService(db, this.ownerId).requireOwned(uniqueIds);
             await db.delete(ideaTags).where(eq(ideaTags.ideaId, ideaId));
             if (uniqueIds.length)
                 await db.insert(ideaTags).values(uniqueIds.map((tagId) => ({ ideaId, tagId })));

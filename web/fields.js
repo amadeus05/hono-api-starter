@@ -28,6 +28,13 @@ const readOptions = (text = '') =>
         .map((item) => item.trim())
         .filter(Boolean);
 
+export function metadataScopePicker(scope = 'idea') {
+    return `<fieldset class="field field-choice-group"><legend>Где искать</legend><div class="field-choices">
+        <label><input type="radio" name="metadataScope" value="idea" ${scope !== 'attachment' ? 'checked' : ''}/><span>На идеях</span></label>
+        <label><input type="radio" name="metadataScope" value="attachment" ${scope === 'attachment' ? 'checked' : ''}/><span>На материалах</span></label>
+    </div></fieldset>`;
+}
+
 export function createFieldUI({
     dialog,
     showDialog,
@@ -165,7 +172,7 @@ export function createFieldUI({
         onClick('[data-delete-field]', () => {
             showPanel(
                 'Удалить поле?',
-                `<p>Поле «${escape(field.name)}» и его значения исчезнут из всех идей.</p>`,
+                `<p>Поле «${escape(field.name)}» и его значения исчезнут из всех идей и материалов.</p>`,
                 {
                     submitLabel: 'Удалить поле',
                     submit: async () => {
@@ -320,7 +327,7 @@ export function createFieldUI({
             </div>
             <div class="property-edit" data-property-edit></div>
             <div class="property-confirm" data-property-confirm hidden>
-                <p>Удалить «${label}» со всех идей после сохранения?</p>
+                <p>Удалить «${label}» со всех идей и материалов после сохранения?</p>
                 <button type="button" class="button secondary" data-cancel-delete>Отмена</button>
                 <button type="button" class="button danger-text" data-confirm-delete>Удалить</button>
             </div>
@@ -379,14 +386,14 @@ export function createFieldUI({
         }
     }
 
-    async function values(idea, onSave, drafts = [], deletedDrafts = []) {
+    async function values(record, onSave, scope = 'idea', drafts = [], deletedDrafts = []) {
         const fields = await list();
-        const current = idea.fields || {};
+        const current = record.fields || {};
         const deletedFieldIds = new Set(
             deletedDrafts.filter((id) => fields.some((field) => field.id === id)),
         );
         showPanel(
-            'Поля идеи',
+            scope === 'attachment' ? 'Поля материала' : 'Поля идеи',
             `<div class="field-repeater">
                 <button type="button" class="field-add-row" data-add-field-row>${icon('plus', 19)}<span>Добавить поле</span></button>
                 <div class="field-repeater-rows"></div>
@@ -401,12 +408,19 @@ export function createFieldUI({
                     const newFields = inline.filter(({ fieldId }) => !fieldId);
                     const editedFields = inline.filter(({ fieldId }) => fieldId);
                     if (inline.length || deletedFieldIds.size) {
-                        onSave(
-                            await getClient().setIdeaFields(idea.id, [], newFields, {
-                                editedFields,
-                                deletedFieldIds: [...deletedFieldIds],
-                            }),
-                        );
+                        const edits = { editedFields, deletedFieldIds: [...deletedFieldIds] };
+                        const api = getClient();
+                        const saved =
+                            scope === 'attachment'
+                                ? await api.setAttachmentFields(
+                                      record.ideaId,
+                                      record.id,
+                                      [],
+                                      newFields,
+                                      edits,
+                                  )
+                                : await api.setIdeaFields(record.id, [], newFields, edits);
+                        await onSave(saved);
                     }
                 },
             },
@@ -417,7 +431,7 @@ export function createFieldUI({
         onClick('[data-field-catalog]', () => {
             const form = new FormData(dialog.querySelector('form'));
             const inline = readInlineFields(Object.fromEntries(form));
-            return catalog(() => values(idea, onSave, inline, [...deletedFieldIds]));
+            return catalog(() => values(record, onSave, scope, inline, [...deletedFieldIds]));
         });
     }
 
@@ -425,7 +439,7 @@ export function createFieldUI({
         const fields = await list();
         showDialog(
             'Фильтр по полю',
-            `<div class="tag-catalog">
+            `${metadataScopePicker(current?.query.fieldScope)}<div class="tag-catalog">
             <button type="button" class="tag-filter-choice" data-filter-field=""><span>Все значения</span>${current ? '' : icon('check', 17)}</button>
             ${fields
                 .map(
@@ -439,6 +453,7 @@ export function createFieldUI({
             ${fields.length ? '' : '<p>Создай поле в боковом меню, чтобы фильтровать идеи по его значениям.</p>'}`,
         );
         onClick('[data-filter-field]', (button) => {
+            const fieldScope = dialog.querySelector('[name=metadataScope]:checked').value;
             const field = fields.find(({ id }) => id === Number(button.dataset.filterField));
             if (!field) {
                 closeDialog();
@@ -459,7 +474,7 @@ export function createFieldUI({
                 {
                     submitLabel: 'Применить',
                     submit: async (form) => {
-                        const query = { fieldId: field.id };
+                        const query = { fieldId: field.id, fieldScope };
                         for (const [key, value] of Object.entries(form))
                             if (value.trim()) query[key] = value.trim();
                         if (

@@ -7,6 +7,7 @@ import {
     uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import { ideas } from './ideas';
+import { ideaAttachments } from './ideaAttachments';
 import { users } from './users';
 
 export const tagColors = ['violet', 'blue', 'green', 'orange', 'pink', 'gray'] as const;
@@ -40,6 +41,22 @@ export const ideaTags = sqliteTable(
     (table) => ({
         key: primaryKey({ columns: [table.ideaId, table.tagId] }),
         byTag: index('idea_tags_tag_idx').on(table.tagId, table.ideaId),
+    }),
+);
+
+export const attachmentTags = sqliteTable(
+    'attachment_tags',
+    {
+        attachmentId: integer('attachment_id')
+            .notNull()
+            .references(() => ideaAttachments.id, { onDelete: 'cascade' }),
+        tagId: integer('tag_id')
+            .notNull()
+            .references(() => tags.id, { onDelete: 'cascade' }),
+    },
+    (table) => ({
+        key: primaryKey({ columns: [table.attachmentId, table.tagId] }),
+        byTag: index('attachment_tags_tag_idx').on(table.tagId, table.attachmentId),
     }),
 );
 

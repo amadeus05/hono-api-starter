@@ -8,6 +8,7 @@ import {
     uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import { ideas } from './ideas';
+import { ideaAttachments } from './ideaAttachments';
 import { users } from './users';
 
 export const fieldKinds = ['text', 'number', 'date', 'boolean', 'select', 'link'] as const;
@@ -35,7 +36,7 @@ export const customFields = sqliteTable(
 export const ideaFieldValues = sqliteTable(
     'idea_field_values',
     {
-        ideaId: integer('idea_id')
+        recordId: integer('idea_id')
             .notNull()
             .references(() => ideas.id, { onDelete: 'cascade' }),
         fieldId: integer('field_id')
@@ -46,12 +47,44 @@ export const ideaFieldValues = sqliteTable(
         numberValue: real('number_value'),
     },
     (table) => ({
-        key: primaryKey({ columns: [table.ideaId, table.fieldId] }),
-        textLookup: index('idea_fields_text_idx').on(table.fieldId, table.textValue, table.ideaId),
+        key: primaryKey({ columns: [table.recordId, table.fieldId] }),
+        textLookup: index('idea_fields_text_idx').on(
+            table.fieldId,
+            table.textValue,
+            table.recordId,
+        ),
         numberLookup: index('idea_fields_number_idx').on(
             table.fieldId,
             table.numberValue,
-            table.ideaId,
+            table.recordId,
+        ),
+    }),
+);
+
+export const attachmentFieldValues = sqliteTable(
+    'attachment_field_values',
+    {
+        recordId: integer('attachment_id')
+            .notNull()
+            .references(() => ideaAttachments.id, { onDelete: 'cascade' }),
+        fieldId: integer('field_id')
+            .notNull()
+            .references(() => customFields.id, { onDelete: 'cascade' }),
+        textValue: text('text_value'),
+        normalizedText: text('normalized_text'),
+        numberValue: real('number_value'),
+    },
+    (table) => ({
+        key: primaryKey({ columns: [table.recordId, table.fieldId] }),
+        textLookup: index('attachment_fields_text_idx').on(
+            table.fieldId,
+            table.textValue,
+            table.recordId,
+        ),
+        numberLookup: index('attachment_fields_number_idx').on(
+            table.fieldId,
+            table.numberValue,
+            table.recordId,
         ),
     }),
 );

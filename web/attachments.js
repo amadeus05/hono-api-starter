@@ -12,7 +12,19 @@ function sizeLabel(size) {
 
 export function mountAttachments(
     root,
-    { client, ideaId, variants, currentVariantId, escape, showDialog, notify, message },
+    {
+        client,
+        ideaId,
+        variants,
+        currentVariantId,
+        escape,
+        showDialog,
+        notify,
+        message,
+        tagChip,
+        editTags,
+        editFields,
+    },
 ) {
     const iconButton = (glyph, label, action) =>
         `<button type="button" class="icon-button" aria-label="${label}" title="${label}" data-action="${action}">${icon(glyph, 17)}</button>`;
@@ -73,6 +85,13 @@ export function mountAttachments(
                 ${item.note ? `<p class="material-note">${escape(item.note)}</p>` : ''}
                 ${kind === 'audio' ? `<audio controls preload="none" src="${url}" aria-label="Озвучка ${name}"></audio>` : ''}
                 ${kind === 'video' ? '<button type="button" class="button secondary material-video" data-action="preview">Смотреть видео</button>' : ''}
+                <div class="material-metadata">
+                    ${item.tags?.length ? `<div class="tag-chips">${item.tags.map(tagChip).join('')}</div>` : ''}
+                    <div class="material-metadata-actions">
+                        <button type="button" class="button secondary" data-action="attachment-tags">${icon('tag', 15)} Теги</button>
+                        <button type="button" class="button secondary" data-action="attachment-fields">${icon('layers', 15)} Поля${Object.keys(item.fields || {}).length ? ` <span class="count">${Object.keys(item.fields).length}</span>` : ''}</button>
+                    </div>
+                </div>
             </article>`;
             })
             .join('');
@@ -213,6 +232,10 @@ export function mountAttachments(
         if (action === 'edit') edit(item);
         if (action === 'delete') remove(item);
         if (action === 'preview') preview(item);
+        if (action === 'attachment-tags')
+            void editTags(item).catch((error) => notify(translate(error)));
+        if (action === 'attachment-fields')
+            void editFields(item).catch((error) => notify(translate(error)));
     });
     input.addEventListener('change', () => {
         upload([...input.files]);

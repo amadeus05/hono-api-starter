@@ -1,41 +1,48 @@
 import { and, eq, exists, gte, inArray, lte, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import {
     customFields,
+    attachmentFieldValues,
     ideaFieldValues,
     type CustomField,
     type FieldValue,
 } from '../../database/schema/customFields';
 import { ideas } from '../../database/schema/ideas';
+import { ideaAttachments } from '../../database/schema/ideaAttachments';
 import type { FieldWriteDto, IdeaFieldChanges } from '../Http/Requests/FieldRequests';
 import type { IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { encodeFieldValue, fieldColumns, FieldService, normalizeFieldText } from './FieldService';
 
-export class IdeaFieldService {
+export class FieldValueService {
     constructor(
         private readonly db: AnySqliteDatabase,
         private readonly ownerId: number,
+        private readonly scope: 'idea' | 'attachment' = 'idea',
     ) {}
 
-    async list(ideaIds: number[]) {
+    private get table() {
+        return this.scope === 'attachment' ? attachmentFieldValues : ideaFieldValues;
+    }
+
+    async list(recordIds: number[]) {
+        const table = this.table;
+        if (!recordIds.length) return new Map<number, Record<number, FieldValue>>();
         const rows = await this.db
             .select({
-                ideaId: ideaFieldValues.ideaId,
-                fieldId: ideaFieldValues.fieldId,
-                text: ideaFieldValues.textValue,
-                number: ideaFieldValues.numberValue,
+                recordId: table.recordId,
+                fieldId: table.fieldId,
+                text: table.textValue,
+                number: table.numberValue,
                 kind: customFields.kind,
             })
-            .from(ideaFieldValues)
+            .from(table)
             .innerJoin(
                 customFields,
-                and(
-                    eq(customFields.id, ideaFieldValues.fieldId),
-                    eq(customFields.ownerId, this.ownerId),
-                ),
+                and(eq(customFields.id, table.fieldId), eq(customFields.ownerId, this.ownerId)),
             )
-            .where(inArray(ideaFieldValues.ideaId, ideaIds));
+            .where(inArray(table.recordId, recordIds));
         const result = new Map<number, Record<number, FieldValue>>();
         for (const row of rows) {
             const value =
@@ -45,23 +52,21 @@ export class IdeaFieldService {
                       ? row.number
                       : row.text;
             if (value === null) continue;
-            const values = result.get(row.ideaId) ?? {};
+            const values = result.get(row.recordId) ?? {};
             values[row.fieldId] = value;
-            result.set(row.ideaId, values);
+            result.set(row.recordId, values);
         }
         return result;
     }
 
     async set(
-        ideaId: number,
+        recordId: number,
         { values: updates, newFields, editedFields, deletedFieldIds }: IdeaFieldChanges,
+        parentIdeaId?: number,
     ) {
+        const table = this.table;
         await this.db.transaction(async (db) => {
-            const [idea] = await db
-                .select({ id: ideas.id })
-                .from(ideas)
-                .where(and(eq(ideas.id, ideaId), eq(ideas.ownerId, this.ownerId)));
-            if (!idea) throw AppException.resourceNotFound();
+            await this.assertTarget(db, recordId, parentIdeaId);
 
             const fields = updates.length
                 ? await db
@@ -82,7 +87,12 @@ export class IdeaFieldService {
             const changed: (typeof ideaFieldValues.$inferInsert)[] = [];
             const record = (field: CustomField, value: FieldValue | null) => {
                 if (value === null) cleared.push(field.id);
-                else changed.push({ ideaId, fieldId: field.id, ...encodeFieldValue(field, value) });
+                else
+                    changed.push({
+                        recordId,
+                        fieldId: field.id,
+                        ...encodeFieldValue(field, value),
+                    });
             };
             for (const { fieldId, value } of updates) {
                 const field = byId.get(fieldId);
@@ -93,7 +103,7 @@ export class IdeaFieldService {
             for (const id of deletedFieldIds) await catalog.delete(id);
             for (const { fieldId, definition, value } of editedFields) {
                 const field = await catalog.findOrFail(fieldId);
-                await this.checkDefinitionChange(db, ideaId, field, definition);
+                await this.checkDefinitionChange(db, recordId, field, definition);
                 record(await catalog.update(fieldId, definition), value);
             }
             for (const { definition, value } of newFields) {
@@ -102,20 +112,15 @@ export class IdeaFieldService {
             }
             if (cleared.length) {
                 await db
-                    .delete(ideaFieldValues)
-                    .where(
-                        and(
-                            eq(ideaFieldValues.ideaId, ideaId),
-                            inArray(ideaFieldValues.fieldId, cleared),
-                        ),
-                    );
+                    .delete(table)
+                    .where(and(eq(table.recordId, recordId), inArray(table.fieldId, cleared)));
             }
             if (changed.length) {
                 await db
-                    .insert(ideaFieldValues)
+                    .insert(table)
                     .values(changed)
                     .onConflictDoUpdate({
-                        target: [ideaFieldValues.ideaId, ideaFieldValues.fieldId],
+                        target: [table.recordId, table.fieldId],
                         set: {
                             textValue: sql`excluded.text_value`,
                             normalizedText: sql`excluded.normalized_text`,
@@ -126,30 +131,52 @@ export class IdeaFieldService {
         });
     }
 
+    private async assertTarget(db: AnySqliteDatabase, recordId: number, parentIdeaId?: number) {
+        const owner = eq(ideas.ownerId, this.ownerId);
+        const [target] =
+            this.scope === 'attachment'
+                ? await db
+                      .select({ id: ideaAttachments.id })
+                      .from(ideaAttachments)
+                      .innerJoin(ideas, eq(ideas.id, ideaAttachments.ideaId))
+                      .where(
+                          and(
+                              owner,
+                              eq(ideaAttachments.id, recordId),
+                              parentIdeaId === undefined ? undefined : eq(ideas.id, parentIdeaId),
+                          ),
+                      )
+                : await db
+                      .select({ id: ideas.id })
+                      .from(ideas)
+                      .where(and(owner, eq(ideas.id, recordId)));
+        if (!target) throw AppException.resourceNotFound();
+    }
+
     private async checkDefinitionChange(
         db: AnySqliteDatabase,
-        ideaId: number,
+        recordId: number,
         field: CustomField,
         definition: FieldWriteDto,
     ) {
         const changesType = field.kind !== definition.kind;
         if (!changesType && definition.kind !== 'select') return;
-        const [conflict] = await db
-            .select({ ideaId: ideaFieldValues.ideaId })
-            .from(ideaFieldValues)
-            .where(
-                and(
-                    eq(ideaFieldValues.fieldId, field.id),
-                    ne(ideaFieldValues.ideaId, ideaId),
-                    changesType
-                        ? undefined
-                        : notInArray(ideaFieldValues.textValue, definition.options),
-                ),
-            )
-            .limit(1);
-        if (conflict) {
+        const check = (table: typeof ideaFieldValues | typeof attachmentFieldValues) =>
+            db
+                .select({ id: table.recordId })
+                .from(table)
+                .where(
+                    and(
+                        eq(table.fieldId, field.id),
+                        table === this.table ? ne(table.recordId, recordId) : undefined,
+                        changesType ? undefined : notInArray(table.textValue, definition.options),
+                    ),
+                )
+                .limit(1);
+        const conflicts = await Promise.all([check(ideaFieldValues), check(attachmentFieldValues)]);
+        if (conflicts.some((rows) => rows.length)) {
             throw new AppException(
-                'This change conflicts with values on other ideas',
+                'This change conflicts with values on other ideas or attachments',
                 409,
                 undefined,
                 {
@@ -160,18 +187,19 @@ export class IdeaFieldService {
         }
     }
 
-    async filter({ fieldId, fieldValue, fieldMin, fieldMax }: Partial<IdeaQuery>) {
+    async filter(
+        { fieldId, fieldValue, fieldMin, fieldMax }: Partial<IdeaQuery>,
+        parentId: SQLiteColumn,
+    ) {
         if (fieldId === undefined) return;
+        const table = this.table;
         const field = await new FieldService(this.db, this.ownerId).findOrFail(fieldId);
-        const conditions: SQL[] = [
-            eq(ideaFieldValues.ideaId, ideas.id),
-            eq(ideaFieldValues.fieldId, field.id),
-        ];
+        const conditions: SQL[] = [eq(table.recordId, parentId), eq(table.fieldId, field.id)];
 
         if (fieldValue !== undefined) {
             if (field.kind === 'text' || field.kind === 'link') {
                 conditions.push(
-                    sql`instr(${ideaFieldValues.normalizedText}, ${normalizeFieldText(fieldValue)}) > 0`,
+                    sql`instr(${table.normalizedText}, ${normalizeFieldText(fieldValue)}) > 0`,
                 );
             } else {
                 const value =
@@ -183,15 +211,14 @@ export class IdeaFieldService {
                 const encoded = encodeFieldValue(field, value);
                 conditions.push(
                     encoded.numberValue === null
-                        ? eq(ideaFieldValues.textValue, encoded.textValue!)
-                        : eq(ideaFieldValues.numberValue, encoded.numberValue),
+                        ? eq(table.textValue, encoded.textValue!)
+                        : eq(table.numberValue, encoded.numberValue),
                 );
             }
         } else if (fieldMin !== undefined || fieldMax !== undefined) {
             if (field.kind !== 'number' && field.kind !== 'date')
                 throw AppException.unprocessable('This field does not support ranges');
-            const column =
-                field.kind === 'number' ? ideaFieldValues.numberValue : ideaFieldValues.textValue;
+            const column = field.kind === 'number' ? table.numberValue : table.textValue;
             const decode = (value: string) => {
                 const encoded = encodeFieldValue(
                     field,
@@ -210,8 +237,8 @@ export class IdeaFieldService {
 
         return exists(
             this.db
-                .select({ id: ideaFieldValues.fieldId })
-                .from(ideaFieldValues)
+                .select({ id: table.fieldId })
+                .from(table)
                 .where(and(...conditions)),
         );
     }

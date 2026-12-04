@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, notExists } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, notExists } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import { tags, type Tag } from '../../database/schema/tags';
@@ -18,6 +18,15 @@ export class TagService {
             .from(tags)
             .where(this.scope())
             .orderBy(asc(tags.normalizedName));
+    }
+
+    async requireOwned(ids: number[]) {
+        if (!ids.length) return;
+        const owned = await this.db
+            .select({ id: tags.id })
+            .from(tags)
+            .where(and(this.scope(), inArray(tags.id, ids)));
+        if (owned.length !== ids.length) throw AppException.resourceNotFound();
     }
 
     async create({ name, color }: Omit<Tag, 'id'>): Promise<Tag> {

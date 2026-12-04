@@ -58,6 +58,14 @@ export function liveClient(token) {
             write(`${attachments(id)}/${attachmentId}`, 'PATCH', body),
         deleteAttachment: (id, attachmentId) =>
             write(`${attachments(id)}/${attachmentId}`, 'DELETE'),
+        setAttachmentTags: (id, attachmentId, tagIds) =>
+            write(`${attachments(id)}/${attachmentId}/tags`, 'PUT', { tagIds }),
+        setAttachmentFields: (id, attachmentId, values, newFields = [], edits = {}) =>
+            write(`${attachments(id)}/${attachmentId}/fields`, 'PUT', {
+                values,
+                newFields,
+                ...edits,
+            }),
         tags: () => get('/tags'),
         createTag: (body) => write('/tags', 'POST', body),
         updateTag: (id, body) => write(`/tags/${id}`, 'PATCH', body),
@@ -152,9 +160,20 @@ export function demoClient() {
         [2, { 1: 120 }],
     ]);
     const attachments = [];
+    const materialTags = new Map();
+    const materialFields = new Map();
+    const presentAttachment = (item) => ({
+        ...item,
+        tags: tags
+            .filter((tag) => materialTags.get(item.id)?.includes(tag.id))
+            .map((tag) => ({ ...tag })),
+        fields: { ...materialFields.get(item.id) },
+    });
     function removeAttachment(item) {
         URL.revokeObjectURL(item.url);
         attachments.splice(attachments.indexOf(item), 1);
+        materialTags.delete(item.id);
+        materialFields.delete(item.id);
     }
     const presentIdea = (idea) => ({
         ...idea,
@@ -205,6 +224,29 @@ export function demoClient() {
             (fieldMax === undefined || value <= boundary(fieldMax))
         );
     }
+    function matchesMetadata(item, { tagId, tagScope, fieldScope, ...fieldFilter }, term) {
+        const materials = attachments
+            .filter((file) => file.ideaId === item.id)
+            .map(presentAttachment);
+        const metadata = [item, ...materials].flatMap((record) =>
+            record.tags.map((tag) => tag.name),
+        );
+        const hasTag = (record) => record.tags.some((tag) => tag.id === tagId);
+        return (
+            [item.workingTitle, item.premise, ...metadata].some((text) =>
+                normalize(text).includes(term),
+            ) &&
+            (!tagId || tagScope === 'attachment' || hasTag(item)) &&
+            (fieldScope === 'attachment' || matchesField(item, fieldFilter)) &&
+            ((!(tagId && tagScope === 'attachment') &&
+                !(fieldFilter.fieldId && fieldScope === 'attachment')) ||
+                materials.some(
+                    (file) =>
+                        (!(tagId && tagScope === 'attachment') || hasTag(file)) &&
+                        (fieldScope !== 'attachment' || matchesField(file, fieldFilter)),
+                ))
+        );
+    }
     function find(items, id) {
         const item = items.find((item) => item.id === id);
         if (!item) throw new ApiError(404, { message: 'Запись не найдена.' });
@@ -235,12 +277,76 @@ export function demoClient() {
         versions.unshift(saved);
         return saved;
     }
+    function applyFieldChanges(
+        targetFields,
+        id,
+        updates,
+        newFields = [],
+        { editedFields = [], deletedFieldIds = [] } = {},
+    ) {
+        const values = { ...targetFields.get(id) };
+        const otherValues = [fieldValues, materialFields].flatMap((store) =>
+            [...store]
+                .filter(([key]) => store !== targetFields || key !== id)
+                .map(([, fields]) => fields),
+        );
+        const catalog = fieldCatalog.filter((field) => !deletedFieldIds.includes(field.id));
+        for (const fieldId of deletedFieldIds) find(fieldCatalog, fieldId);
+        function setValue(field, value) {
+            if (value === null) delete values[field.id];
+            else {
+                if (field.kind === 'select' && !field.options.includes(value)) {
+                    throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
+                }
+                if (
+                    field.kind === 'link' &&
+                    (typeof value !== 'string' ||
+                        !/^https?:\/\//i.test(value) ||
+                        !URL.canParse(value))
+                ) {
+                    throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
+                }
+                values[field.id] = value;
+            }
+        }
+        for (const { fieldId, value } of updates) setValue(find(catalog, fieldId), value);
+        for (const { fieldId, definition, value } of editedFields) {
+            const old = find(catalog, fieldId);
+            const field = prepareField(definition, fieldId, catalog);
+            for (const other of otherValues) {
+                if (!Object.hasOwn(other, fieldId)) continue;
+                if (
+                    old.kind !== field.kind ||
+                    (field.kind === 'select' && !field.options.includes(other[fieldId]))
+                ) {
+                    throw new ApiError(409, { code: 'FIELD_IN_USE' });
+                }
+            }
+            setValue(field, value);
+            catalog[catalog.indexOf(old)] = field;
+        }
+        let added = 0;
+        for (const { definition, value } of newFields) {
+            const field = prepareField(definition, nextId + added++, catalog);
+            setValue(field, value);
+            catalog.push(field);
+        }
+        fieldCatalog.splice(0, fieldCatalog.length, ...catalog);
+        nextId += added;
+        targetFields.set(id, values);
+        for (const fieldId of deletedFieldIds) {
+            for (const stored of [...fieldValues.values(), ...materialFields.values()])
+                delete stored[fieldId];
+        }
+    }
     return {
         async list({
             search = '',
             status,
             tagId,
+            tagScope,
             fieldId,
+            fieldScope,
             fieldValue,
             fieldMin,
             fieldMax,
@@ -255,10 +361,18 @@ export function demoClient() {
                 .filter(
                     (item) =>
                         (!status || item.status === status) &&
-                        (!tagId || item.tags.some((tag) => tag.id === tagId)) &&
-                        matchesField(item, { fieldId, fieldValue, fieldMin, fieldMax }) &&
-                        [item.workingTitle, item.premise, ...item.tags.map((tag) => tag.name)].some(
-                            (value) => normalize(value).includes(term),
+                        matchesMetadata(
+                            item,
+                            {
+                                tagId,
+                                tagScope,
+                                fieldId,
+                                fieldScope,
+                                fieldValue,
+                                fieldMin,
+                                fieldMax,
+                            },
+                            term,
                         ),
                 )
                 .sort(
@@ -297,7 +411,9 @@ export function demoClient() {
             attachments.filter((item) => item.ideaId === id).forEach(removeAttachment);
         },
         async attachments(ideaId) {
-            return { data: attachments.filter((item) => item.ideaId === ideaId) };
+            return {
+                data: attachments.filter((item) => item.ideaId === ideaId).map(presentAttachment),
+            };
         },
         async uploadAttachment(ideaId, file, variantId) {
             const types = {
@@ -340,18 +456,18 @@ export function demoClient() {
                 createdAt: now(),
             };
             attachments.unshift(item);
-            return { ...item };
+            return presentAttachment(item);
         },
         async updateAttachment(ideaId, id, body) {
-            return {
-                ...Object.assign(
+            return presentAttachment(
+                Object.assign(
                     find(
                         attachments.filter((item) => item.ideaId === ideaId),
                         id,
                     ),
                     body,
                 ),
-            };
+            );
         },
         async deleteAttachment(ideaId, id) {
             removeAttachment(
@@ -360,6 +476,15 @@ export function demoClient() {
                     id,
                 ),
             );
+        },
+        async setAttachmentTags(ideaId, id, tagIds) {
+            const item = find(
+                attachments.filter((file) => file.ideaId === ideaId),
+                id,
+            );
+            tagIds.forEach((tagId) => find(tags, tagId));
+            materialTags.set(id, [...new Set(tagIds)]);
+            return presentAttachment(item);
         },
         async tags() {
             return {
@@ -404,63 +529,20 @@ export function demoClient() {
         async deleteField(id) {
             fieldCatalog.splice(fieldCatalog.indexOf(find(fieldCatalog, id)), 1);
             for (const values of fieldValues.values()) delete values[id];
+            for (const values of materialFields.values()) delete values[id];
         },
-        async setIdeaFields(
-            id,
-            updates,
-            newFields = [],
-            { editedFields = [], deletedFieldIds = [] } = {},
-        ) {
+        async setIdeaFields(id, updates, newFields, edits) {
             const idea = find(ideas, id);
-            const values = { ...fieldValues.get(id) };
-            const catalog = fieldCatalog.filter((field) => !deletedFieldIds.includes(field.id));
-            for (const fieldId of deletedFieldIds) find(fieldCatalog, fieldId);
-            function setValue(field, value) {
-                if (value === null) delete values[field.id];
-                else {
-                    if (field.kind === 'select' && !field.options.includes(value)) {
-                        throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
-                    }
-                    if (
-                        field.kind === 'link' &&
-                        (typeof value !== 'string' ||
-                            !/^https?:\/\//i.test(value) ||
-                            !URL.canParse(value))
-                    ) {
-                        throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
-                    }
-                    values[field.id] = value;
-                }
-            }
-            for (const { fieldId, value } of updates) setValue(find(catalog, fieldId), value);
-            for (const { fieldId, definition, value } of editedFields) {
-                const old = find(catalog, fieldId);
-                const field = prepareField(definition, fieldId, catalog);
-                for (const [otherId, otherValues] of fieldValues) {
-                    if (otherId === id || !Object.hasOwn(otherValues, fieldId)) continue;
-                    if (
-                        old.kind !== field.kind ||
-                        (field.kind === 'select' && !field.options.includes(otherValues[fieldId]))
-                    ) {
-                        throw new ApiError(409, { code: 'FIELD_IN_USE' });
-                    }
-                }
-                setValue(field, value);
-                catalog[catalog.indexOf(old)] = field;
-            }
-            let added = 0;
-            for (const { definition, value } of newFields) {
-                const field = prepareField(definition, nextId + added++, catalog);
-                setValue(field, value);
-                catalog.push(field);
-            }
-            fieldCatalog.splice(0, fieldCatalog.length, ...catalog);
-            nextId += added;
-            fieldValues.set(id, values);
-            for (const fieldId of deletedFieldIds) {
-                for (const stored of fieldValues.values()) delete stored[fieldId];
-            }
+            applyFieldChanges(fieldValues, id, updates, newFields, edits);
             return presentIdea(idea);
+        },
+        async setAttachmentFields(ideaId, id, updates, newFields, edits) {
+            const item = find(
+                attachments.filter((file) => file.ideaId === ideaId),
+                id,
+            );
+            applyFieldChanges(materialFields, id, updates, newFields, edits);
+            return presentAttachment(item);
         },
         async scripts(id) {
             return { data: structuredClone(scripts.filter((item) => item.ideaId === id)) };

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseTextControl from './BaseTextControl.vue';
 import FieldShell from './FieldShell.vue';
 
 defineOptions({ inheritAttrs: false });
@@ -14,12 +15,11 @@ defineProps<{
 
 <template>
     <FieldShell :label="label" :name="name" :hint="hint" :errors="errors" v-slot="{ control }">
-        <textarea
-            v-if="multiline"
-            v-model="value"
-            class="control textarea"
+        <BaseTextControl
+            :multiline="multiline"
+            :value="value"
             v-bind="{ ...$attrs, ...control }"
+            @input="value = ($event.target as HTMLInputElement | HTMLTextAreaElement).value"
         />
-        <input v-else v-model="value" class="control" v-bind="{ ...$attrs, ...control }" />
     </FieldShell>
 </template>

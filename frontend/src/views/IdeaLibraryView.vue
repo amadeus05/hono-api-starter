@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
-import { ArrowDownUp, LayoutGrid, List, Plus, Search, Sparkles, TriangleAlert } from '@lucide/vue';
+import { ArrowDownUp, LayoutGrid, List, Plus, Sparkles, TriangleAlert } from '@lucide/vue';
 import type { LocationQueryRaw } from 'vue-router';
 import { listIdeas } from '../api/ideasApi';
 import { pageSizes, useLibraryLocation } from '../composables/useLibraryLocation';
@@ -8,6 +8,7 @@ import { useResourceList } from '../composables/useResourceList';
 import { useSession } from '../composables/useSession';
 import { stageOptions, stages, sortOptions } from '../models/Idea.model';
 import BaseButton from '../components/ui/BaseButton.vue';
+import BaseSearchField from '../components/ui/BaseSearchField.vue';
 import BaseSelect from '../components/ui/BaseSelect.vue';
 import BasePagination from '../components/ui/BasePagination.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
@@ -83,8 +84,8 @@ async function created() {
     <div class="studio-page">
         <header class="library-header">
             <div>
-                <h1>Библиотека идей</h1>
-                <p>От первого «а что, если» до готового мультфильма.</p>
+                <h1 class="page-title">Библиотека идей</h1>
+                <p class="page-subtitle">От первого «а что, если» до готового мультфильма.</p>
             </div>
             <BaseButton size="lg" @click="emit('newIdea')"
                 ><template #leading><Plus /></template>Новая идея</BaseButton
@@ -108,28 +109,27 @@ async function created() {
         <section class="idea-library" aria-labelledby="library-title" :aria-busy="loading">
             <header class="library-toolbar">
                 <div class="library-title">
-                    <h2 id="library-title">{{ title }}</h2>
+                    <h2 id="library-title" class="panel-title">{{ title }}</h2>
                     <span v-if="data && !error" class="library-count" aria-label="Всего идей">{{
                         data.meta.total
                     }}</span>
                 </div>
                 <div class="library-controls">
                     <div class="library-search">
-                        <Search :size="17" aria-hidden="true" />
-                        <input
-                            v-model="search"
-                            class="control"
-                            type="search"
+                        <BaseSearchField
+                            :value="search"
                             aria-label="Поиск идей"
                             maxlength="100"
                             placeholder="Поиск идей"
-                            @input="scheduleSearch"
+                            @input="
+                                search = ($event.target as HTMLInputElement).value;
+                                scheduleSearch();
+                            "
                             @keydown.enter.prevent="filter({})"
                         />
                     </div>
                     <IdeaMetadataFilters :query="query" @apply="filter" />
                     <div class="library-sort">
-                        <ArrowDownUp :size="16" aria-hidden="true" />
                         <BaseSelect
                             :model-value="query.sort_by"
                             :options="sortOptions"
@@ -137,7 +137,11 @@ async function created() {
                             @update:model-value="
                                 filter({ sort: $event === 'updatedAt' ? undefined : $event })
                             "
-                        />
+                        >
+                            <template #leading
+                                ><ArrowDownUp :size="16" aria-hidden="true"
+                            /></template>
+                        </BaseSelect>
                     </div>
                     <div class="library-view-switch" role="group" aria-label="Вид библиотеки">
                         <BaseButton
@@ -181,7 +185,11 @@ async function created() {
             </div>
 
             <div v-if="loading" :class="['idea-grid', 'idea-grid--' + view]" aria-hidden="true">
-                <div v-for="index in view === 'grid' ? 3 : 2" :key="index" class="idea-skeleton">
+                <div
+                    v-for="index in view === 'grid' ? 3 : 2"
+                    :key="index"
+                    class="studio-surface idea-skeleton"
+                >
                     <i /><i /><i />
                 </div>
             </div>

@@ -19,6 +19,7 @@ export function mountAttachments(
         currentVariantId,
         escape,
         showDialog,
+        enhanceControls,
         notify,
         message,
         tagChip,
@@ -50,6 +51,7 @@ export function mountAttachments(
         </button>
         <div class="materials-list" aria-live="polite"><div class="loading">Загружаем материалы…</div></div>
     </section>`;
+    enhanceControls(root);
     const input = root.querySelector('input[type=file]');
     const list = root.querySelector('.materials-list');
     const count = root.querySelector('#materials-count');
@@ -95,6 +97,7 @@ export function mountAttachments(
             </article>`;
             })
             .join('');
+        enhanceControls(list);
     }
 
     async function refresh() {
@@ -107,6 +110,7 @@ export function mountAttachments(
         } catch (error) {
             if (!root.isConnected || stamp !== refreshId) return;
             list.innerHTML = `<div class="materials-error"><span>${escape(translate(error))}</span><button class="button secondary" data-action="retry" type="button">Повторить</button></div>`;
+            enhanceControls(list);
         }
     }
 
@@ -230,6 +234,7 @@ export function mountAttachments(
             `<p>«${escape(item.name)}» будет удалён из материалов идеи.</p>`,
             {
                 submitLabel: 'Удалить',
+                submitVariant: 'danger',
                 submit: async () => {
                     await client.deleteAttachment(ideaId, item.id);
                     await refresh();
@@ -237,7 +242,6 @@ export function mountAttachments(
                 },
             },
         );
-        dialog.querySelector('[type=submit]').classList.replace('primary', 'danger');
     }
 
     function preview(item) {

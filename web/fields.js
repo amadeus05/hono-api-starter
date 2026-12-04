@@ -38,6 +38,8 @@ export function metadataScopePicker(scope = 'idea') {
 export function createFieldUI({
     dialog,
     showDialog,
+    enhanceControls,
+    useSharedPicker,
     closeDialog,
     escape,
     getClient,
@@ -136,9 +138,9 @@ export function createFieldUI({
             <label class="field">Название<input name="name" maxlength="50" required value="${escape(field?.name ?? '')}" placeholder="Например, длительность" /></label>
             ${
                 field
-                    ? `<p>Тип — ${kinds[field.kind]}.</p>`
+                    ? `<p class="field-hint">Тип — ${kinds[field.kind]}.</p>`
                     : `
-                <fieldset class="field field-choice-group"><legend>Тип поля</legend>${choices('kind', Object.entries(kinds), 'text')}</fieldset>
+                <fieldset class="field field-choice-group" data-field-kind><legend class="field-label">Тип поля</legend>${choices('kind', Object.entries(kinds), 'text')}</fieldset>
                 <label class="field" data-field-options hidden>Варианты выбора<textarea name="options" rows="4" maxlength="2200" placeholder="Один вариант на строку"></textarea></label>`
             }
         `,
@@ -161,13 +163,33 @@ export function createFieldUI({
             },
         );
         const options = dialog.querySelector('[data-field-options]');
-        if (options)
-            dialog.querySelectorAll('[name=kind]').forEach((input) =>
-                input.addEventListener('change', () => {
-                    options.hidden = input.value !== 'select';
-                    options.querySelector('textarea').required = input.value === 'select';
-                }),
-            );
+        if (options) {
+            const group = dialog.querySelector('[data-field-kind]');
+            const selected = document.createElement('input');
+            selected.type = 'hidden';
+            selected.name = 'kind';
+            selected.value = 'text';
+            function selectKind(kind) {
+                selected.value = kind;
+                options.hidden = kind !== 'select';
+                options.querySelector('textarea').required = kind === 'select';
+            }
+            if (
+                useSharedPicker(group.querySelector('.field-choices'), null, {
+                    options: kinds,
+                    value: selected.value,
+                    label: 'Тип поля',
+                    onChange: selectKind,
+                })
+            )
+                group.append(selected);
+            else
+                group
+                    .querySelectorAll('[name=kind]')
+                    .forEach((input) =>
+                        input.addEventListener('change', () => selectKind(input.value)),
+                    );
+        }
         onClick('[data-field-catalog]', () => catalog(back));
         onClick('[data-delete-field]', () => {
             showPanel(
@@ -175,6 +197,7 @@ export function createFieldUI({
                 `<p>Поле «${escape(field.name)}» и его значения исчезнут из всех идей и материалов.</p>`,
                 {
                     submitLabel: 'Удалить поле',
+                    submitVariant: 'danger',
                     submit: async () => {
                         await getClient().deleteField(field.id);
                         if (back) await back();
@@ -182,7 +205,6 @@ export function createFieldUI({
                     },
                 },
             );
-            dialog.querySelector('[type=submit]').classList.replace('primary', 'danger');
         });
     }
 
@@ -227,7 +249,7 @@ export function createFieldUI({
                 </div>
                 <div class="field-repeat-main">
                     <label class="field"><span>Название</span><input name="${prefix}-name" value="${escape(definition.name)}" placeholder="Например, источник" maxlength="50" required /></label>
-                    <div class="field"><span>Тип</span>
+                    <div class="field"><span class="field-label">Тип</span>
                         <input type="hidden" name="${prefix}-kind" value="${definition.kind}" />
                         <details class="field-repeat-kind">
                             <summary><span data-kind-label>${kinds[definition.kind]}</span>${icon('chevron', 15)}</summary>
@@ -247,6 +269,7 @@ export function createFieldUI({
             </section>`,
             );
             const row = target.lastElementChild;
+            enhanceControls(row);
             const kindInput = row.querySelector('[type=hidden]');
             const kindMenu = row.querySelector('details');
             const optionsField = row.querySelector('[data-repeat-options]');
@@ -264,6 +287,7 @@ export function createFieldUI({
                     compatible ? value : null,
                     'Пусто',
                 );
+                enhanceControls(valueRegion);
             }
             renderValue(value);
             optionsInput.required = definition.kind === 'select';
@@ -271,25 +295,37 @@ export function createFieldUI({
                 const selected = valueRegion.querySelector(':checked')?.value;
                 renderValue(selected);
             });
-            kindMenu.addEventListener('click', (event) => {
-                const choice = event.target.closest('[data-repeat-kind]');
-                if (!choice) return;
-                const kind = choice.dataset.repeatKind;
-                if (kind !== kindInput.value) {
-                    kindInput.value = kind;
-                    row.querySelector('[data-kind-label]').textContent = kinds[kind];
-                    kindMenu
-                        .querySelectorAll('[data-repeat-kind]')
-                        .forEach((option) =>
-                            option.setAttribute('aria-pressed', String(option === choice)),
-                        );
-                    optionsField.hidden = kind !== 'select';
-                    optionsInput.required = kind === 'select';
-                    renderValue(null);
-                }
-                kindMenu.open = false;
-                kindMenu.querySelector('summary').focus();
-            });
+            function setKind(kind) {
+                if (kind === kindInput.value) return;
+                kindInput.value = kind;
+                optionsField.hidden = kind !== 'select';
+                optionsInput.required = kind === 'select';
+                renderValue(null);
+            }
+            if (
+                !useSharedPicker(kindMenu, null, {
+                    options: kinds,
+                    value: definition.kind,
+                    label: 'Тип поля',
+                    onChange: setKind,
+                })
+            )
+                kindMenu.addEventListener('click', (event) => {
+                    const choice = event.target.closest('[data-repeat-kind]');
+                    if (!choice) return;
+                    const kind = choice.dataset.repeatKind;
+                    if (kind !== kindInput.value) {
+                        setKind(kind);
+                        row.querySelector('[data-kind-label]').textContent = kinds[kind];
+                        kindMenu
+                            .querySelectorAll('[data-repeat-kind]')
+                            .forEach((option) =>
+                                option.setAttribute('aria-pressed', String(option === choice)),
+                            );
+                    }
+                    kindMenu.open = false;
+                    kindMenu.querySelector('summary').focus();
+                });
             row.querySelector('[data-remove-row]').addEventListener('click', () => {
                 row.remove();
                 reflectLimit();

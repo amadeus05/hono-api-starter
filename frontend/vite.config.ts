@@ -9,6 +9,21 @@ export default defineConfig(({ command, mode }) => {
     return {
         base: command === 'build' ? '/studio/' : '/',
         plugins: [vue()],
+        build: {
+            rollupOptions: {
+                preserveEntrySignatures: 'exports-only',
+                input: {
+                    index: fileURLToPath(new URL('./index.html', import.meta.url)),
+                    'legacy-ui': fileURLToPath(new URL('./src/legacyUi.ts', import.meta.url)),
+                },
+                output: {
+                    entryFileNames: (chunk) =>
+                        chunk.name === 'legacy-ui'
+                            ? 'assets/legacy-ui.js'
+                            : 'assets/[name]-[hash].js',
+                },
+            },
+        },
         server: {
             fs: {
                 allow: [

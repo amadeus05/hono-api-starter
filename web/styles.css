@@ -173,14 +173,6 @@ p {
     line-height: 1.35;
 }
 
-/* Center the visible letters on the same axis as the adjacent icons. */
-.control-label,
-:where(.nav-link, .variant, .stage-trigger, .stage-option, .tag-filter-choice) > span:not(:empty),
-#sort-value,
-[data-kind-label] {
-    text-box: trim-both cap alphabetic;
-}
-
 .button {
     display: inline-flex;
     align-items: center;
@@ -367,10 +359,12 @@ p {
     display: none;
 }
 .search-field {
+    width: clamp(195px, 21vw, 306px);
+}
+:root:not(.shared-ui) .search-field {
     display: flex;
     align-items: center;
     gap: 9px;
-    width: clamp(195px, 21vw, 306px);
     min-height: 38px;
     border: 1px solid #ebebf0;
     border-radius: 9px;
@@ -378,11 +372,11 @@ p {
     padding: 0 9px 0 11px;
     color: #787586;
 }
-.search-field:focus-within {
+:root:not(.shared-ui) .search-field:focus-within {
     background: #fff;
     border-color: #b198f7;
 }
-.search-field input {
+:root:not(.shared-ui) .search-field input {
     width: 100%;
     min-width: 0;
     border: 0;
@@ -394,10 +388,10 @@ p {
     padding-block: 0;
     line-height: 20px;
 }
-.search-field input:focus-visible {
+:root:not(.shared-ui) .search-field input:focus-visible {
     outline: none;
 }
-.search-field kbd {
+:root:not(.shared-ui) .search-field kbd {
     background: #fff;
     border: 1px solid #e9e7ef;
     border-radius: 4px;
@@ -1939,7 +1933,7 @@ h1 {
 .save-status.warning {
     color: #a44d1c;
 }
-#draft {
+:root:not(.shared-ui) #draft {
     width: 100%;
     display: block;
     min-height: clamp(320px, 45vh, 650px);
@@ -1952,7 +1946,7 @@ h1 {
     font-size: 1rem;
     font-family: 'Manrope', 'Segoe UI', sans-serif;
 }
-#draft:focus-visible {
+:root:not(.shared-ui) #draft:focus-visible {
     outline-offset: -3px;
     outline: 2px solid #b198f7;
 }
@@ -2019,6 +2013,14 @@ dialog {
 }
 dialog.wide {
     width: min(calc(100vw - 30px), 780px);
+}
+#dialog.dialog--center {
+    bottom: auto;
+    right: auto;
+    margin: 0;
+}
+#dialog.dialog--center.wide {
+    width: 780px;
 }
 dialog[data-side] {
     position: fixed;
@@ -2097,6 +2099,8 @@ dialog::backdrop {
 }
 .dialog-heading {
     justify-content: space-between;
+}
+:root:not(.shared-ui) .dialog-heading {
     border-bottom: 1px solid var(--line);
 }
 .dialog-heading h2 {
@@ -2122,14 +2126,14 @@ dialog::backdrop {
 .spacer {
     flex: 1;
 }
-.field {
+:root:not(.shared-ui) #dialog .field {
     display: grid;
     gap: 6px;
     font-size: 0.86rem;
     font-weight: 800;
 }
-.field input,
-.field textarea,
+#dialog .field input,
+#dialog .field textarea,
 .stage-trigger {
     width: 100%;
     border: 1px solid #e4e0eb;
@@ -2212,14 +2216,14 @@ dialog::backdrop {
 .stage-option[aria-selected='false'] > svg {
     visibility: hidden;
 }
-.field textarea {
+#dialog .field textarea {
     resize: vertical;
     line-height: 1.45;
 }
-.field > input:not([type='radio'], [type='checkbox'], [type='hidden']) {
+#dialog .field > input:not([type='radio'], [type='checkbox'], [type='hidden']) {
     min-height: 43px;
 }
-.field input:not([type='radio'], [type='checkbox'], [type='hidden']) {
+#dialog .field input:not([type='radio'], [type='checkbox'], [type='hidden']) {
     padding-block: 0;
     line-height: 20px;
 }
@@ -2414,10 +2418,12 @@ dialog::backdrop {
     }
     .search-field {
         width: clamp(110px, 35vw, 206px);
+    }
+    :root:not(.shared-ui) .search-field {
         padding-inline: 6px;
         gap: 4px;
     }
-    .search-field kbd {
+    :root:not(.shared-ui) .search-field kbd {
         display: none;
     }
     .login-button {

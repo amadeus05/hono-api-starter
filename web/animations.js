@@ -4,7 +4,17 @@ const date = new Intl.DateTimeFormat('ru', { dateStyle: 'medium', timeStyle: 'sh
 
 export function mountAnimations(
     root,
-    { client, ideaId, variants, currentVariantId, escape, showDialog, notify, message },
+    {
+        client,
+        ideaId,
+        variants,
+        currentVariantId,
+        escape,
+        showDialog,
+        enhanceControls,
+        notify,
+        message,
+    },
 ) {
     root.innerHTML = `<section class="materials-panel animations-panel" aria-labelledby="animations-title">
         <div class="materials-heading">
@@ -13,10 +23,12 @@ export function mountAnimations(
         </div>
         <div class="animation-list"></div>
     </section>`;
+    enhanceControls(root);
     const list = root.querySelector('.animation-list');
     if (!client.animations) {
         list.innerHTML =
             '<p class="animation-empty">Войди в аккаунт, чтобы сохранять файлы и их версии.</p><button type="button" class="button secondary" data-action="login">Войти</button>';
+        enhanceControls(list);
         return;
     }
 
@@ -29,8 +41,10 @@ export function mountAnimations(
             items = (await client.animations(ideaId)).data;
             if (root.isConnected) paint();
         } catch (error) {
-            if (root.isConnected)
+            if (root.isConnected) {
                 list.innerHTML = `<div class="materials-error"><span>${escape(message(error))}</span>${action('retry', 'Повторить')}</div>`;
+                enhanceControls(list);
+            }
         }
     }
     function paint() {
@@ -50,6 +64,7 @@ export function mountAnimations(
                 })
                 .join('') ||
             '<p class="animation-empty">Добавь анимацию, чтобы хранить её версии в одном месте.</p>';
+        enhanceControls(list);
     }
     function versionRow(version) {
         const name = escape(version.name);

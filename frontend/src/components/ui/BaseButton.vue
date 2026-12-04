@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { LoaderCircle } from '@lucide/vue';
+import { computed } from 'vue';
 import { RouterLink, type RouteLocationRaw } from 'vue-router';
 
-withDefaults(
+const props = withDefaults(
     defineProps<{
-        variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+        variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'navigation';
         size?: 'sm' | 'md' | 'lg';
         type?: 'button' | 'submit';
         disabled?: boolean;
@@ -12,17 +13,26 @@ withDefaults(
         block?: boolean;
         iconOnly?: boolean;
         to?: RouteLocationRaw;
+        href?: string;
     }>(),
     { variant: 'primary', size: 'md', type: 'button' },
 );
+const target = computed(() => {
+    if (!props.disabled && !props.loading) {
+        if (props.to) return { component: RouterLink, attributes: { to: props.to } };
+        if (props.href) return { component: 'a', attributes: { href: props.href } };
+    }
+    return {
+        component: 'button',
+        attributes: { type: props.type, disabled: props.disabled || props.loading },
+    };
+});
 </script>
 
 <template>
     <component
-        :is="to && !disabled && !loading ? RouterLink : 'button'"
-        :to="to && !disabled && !loading ? to : undefined"
-        :type="to && !disabled && !loading ? undefined : type"
-        :disabled="!to || disabled || loading ? disabled || loading : undefined"
+        :is="target.component"
+        v-bind="target.attributes"
         :aria-busy="loading || undefined"
         :class="[
             'button',

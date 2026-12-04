@@ -12,7 +12,7 @@ function dateLabel(iso: string) {
 </script>
 
 <template>
-    <a class="idea-card" :href="href" :aria-label="idea.workingTitle">
+    <a class="studio-surface idea-card" :href="href" :aria-label="idea.workingTitle">
         <div class="idea-card-head">
             <span class="idea-glyph"><Lightbulb :size="23" aria-hidden="true" /></span>
             <span class="idea-stage" :data-stage="idea.status"

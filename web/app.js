@@ -4,6 +4,22 @@ import { createFieldUI, metadataScopePicker } from './fields.js';
 import { mountAttachments } from './attachments.js';
 import { mountAnimations } from './animations.js';
 
+const ui = await import('/studio/assets/legacy-ui.js').catch(() => null);
+const enhanceControls = ui?.enhanceControls ?? (() => {});
+ui?.installLegacyTheme();
+
+function useSharedPicker(trigger, menu, { options, ...settings }) {
+    if (!ui?.mountLegacySelect) return false;
+    const host = document.createElement('div');
+    trigger.replaceWith(host);
+    menu?.remove();
+    ui.mountLegacySelect(host, {
+        ...settings,
+        options: Object.entries(options).map(([value, label]) => ({ value, label })),
+    });
+    return true;
+}
+
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
 const toast = document.querySelector('#toast');
@@ -95,7 +111,8 @@ function message(error) {
     return error?.message || 'Попробуйте ещё раз.';
 }
 
-function notify(text) {
+function notify(text, kind = 'info') {
+    if (ui?.notify) return ui.notify(text, kind);
     clearTimeout(toastTimer);
     toast.textContent = text;
     toast.classList.add('visible');
@@ -157,7 +174,7 @@ function library() {
                 <div class="hero-label">${icon('spark', 15)} WHAT IF STUDIO</div>
                 <h2 id="hero-title">А что, если…</h2>
                 <p>Запиши мысль, пока она не улетела.</p>
-                ${button('new-idea', 'Записать идею', 'plus', 'hero-button')}
+                ${button('new-idea', 'Записать идею', 'plus', 'secondary hero-button')}
             </div>
         </section>
         <section class="library-section" aria-labelledby="library-title">
@@ -306,7 +323,10 @@ async function refreshLibrary() {
                 error.status === 401 ? 'Войти' : 'Повторить',
             );
     } finally {
-        if (id === loadId) region.setAttribute('aria-busy', 'false');
+        if (id === loadId) {
+            enhanceControls(region);
+            region.setAttribute('aria-busy', 'false');
+        }
     }
 }
 
@@ -365,6 +385,7 @@ function render() {
     app.innerHTML = shell();
     const main = document.querySelector('#main');
     main.innerHTML = idea ? details() : library();
+    enhanceControls(app);
     if (idea && materialsOpen) {
         mountAnimations(main.querySelector('#animations'), {
             client,
@@ -373,6 +394,7 @@ function render() {
             currentVariantId: editor?.id,
             escape,
             showDialog,
+            enhanceControls,
             notify,
             message,
         });
@@ -383,6 +405,7 @@ function render() {
             currentVariantId: editor?.id,
             escape,
             showDialog,
+            enhanceControls,
             notify,
             message,
             tagChip,
@@ -400,14 +423,18 @@ function render() {
     } else if (idea) renderSaveStatus();
     else {
         const picker = main.querySelector('.sort-picker');
-        bindPicker(picker, (option) => {
-            const order = option.dataset.sort;
-            if (order === filters.order) return;
-            filters.order = order;
-            filters.page = 1;
-            picker.querySelector('#sort-value').textContent = sortOrders[order];
-            void refreshLibrary();
-        });
+        bindPicker(
+            picker,
+            { options: sortOrders, value: filters.order, label: 'Сортировка', sort: true },
+            (order) => {
+                if (order === filters.order) return;
+                filters.order = order;
+                filters.page = 1;
+                const sortLabel = picker.querySelector('#sort-value');
+                if (sortLabel) sortLabel.textContent = sortOrders[order];
+                void refreshLibrary();
+            },
+        );
         void refreshLibrary();
     }
 }
@@ -453,6 +480,7 @@ function renderSaveStatus() {
         : error
           ? `<div class="editor-notice"><span>${escape(message(error))}</span>${button(error.status === 401 ? 'login' : 'retry-save', error.status === 401 ? 'Войти' : 'Повторить', '', 'secondary')}</div>`
           : '';
+    enhanceControls(notice);
 }
 
 async function save(entry = editor) {
@@ -628,25 +656,40 @@ window.addEventListener('popstate', () => void restoreIdeaLocation());
 function closeDialog() {
     ++dialogRevision;
     dialog.close();
+    dialog.classList.remove('dialog');
 }
 
 function showDialog(
     title,
     body,
-    { submit, submitLabel = 'Сохранить', footer = '', wide = false, side } = {},
+    {
+        submit,
+        submitLabel = 'Сохранить',
+        submitVariant = 'primary',
+        footer = '',
+        wide = false,
+        side,
+    } = {},
 ) {
     const revision = ++dialogRevision;
     dialog.classList.toggle('wide', wide);
+    if (ui) {
+        dialog.classList.add('dialog');
+        for (const placement of ['left', 'right', 'center']) {
+            dialog.classList.toggle('dialog--' + placement, (side || 'center') === placement);
+        }
+    }
     if (side) dialog.dataset.side = side;
     else delete dialog.dataset.side;
     dialog.innerHTML = `<form>
-        <header class="dialog-heading"><h2 id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Закрыть">${icon('close')}</button></header>
+        <header class="dialog-heading dialog-head"><h2 class="dialog-title" id="dialog-title">${title}</h2><button type="button" class="icon-button" data-action="close-dialog" aria-label="Закрыть">${icon('close')}</button></header>
         <div class="dialog-body">${body}<p class="form-error" role="alert" hidden></p></div>
-        <footer class="dialog-footer">${footer}<span class="spacer"></span>
+        <footer class="dialog-footer dialog-actions">${footer}<span class="spacer"></span>
         ${button('close-dialog', submit ? 'Отмена' : 'Закрыть', '', 'secondary')}
-        ${submit ? `<button class="button primary" type="submit"><span class="control-label">${submitLabel}</span></button>` : ''}</footer>
+        ${submit ? `<button class="button ${submitVariant}" type="submit"><span class="control-label">${submitLabel}</span></button>` : ''}</footer>
     </form>`;
     const form = dialog.querySelector('form');
+    enhanceControls(form);
     form.addEventListener('submit', async (event) => {
         event.preventDefault();
         if (!submit) return;
@@ -670,7 +713,10 @@ function showDialog(
 }
 
 dialog.addEventListener('close', () => {
-    if (!dialog.open) ++dialogRevision;
+    if (!dialog.open) {
+        ++dialogRevision;
+        dialog.classList.remove('dialog');
+    }
 });
 
 async function manageTags(
@@ -779,6 +825,7 @@ function tagForm(tag, back) {
             {
                 side: 'left',
                 submitLabel: 'Удалить тег',
+                submitVariant: 'danger',
                 submit: async () => {
                     await client.deleteTag(tag.id);
                     if (filters.tag?.id === tag.id) {
@@ -792,7 +839,6 @@ function tagForm(tag, back) {
                 },
             },
         );
-        dialog.querySelector('[type=submit]').classList.replace('primary', 'danger');
     });
 }
 
@@ -826,7 +872,7 @@ function ideaForm(item) {
         <label class="field">Рабочее название<input name="workingTitle" required maxlength="200" value="${escape(item?.workingTitle)}" placeholder="Что, если…?" /></label>
         <label class="field">Задумка<textarea name="premise" rows="3" maxlength="2000" placeholder="О чём этот мультфильм?">${escape(item?.premise)}</textarea></label>
         <div class="field stage-picker">
-        <span id="stage-label">Этап</span>
+        <span id="stage-label" class="field-label">Этап</span>
         <input type="hidden" name="status" value="${status}" />
         <button type="button" class="stage-trigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="stage-options" aria-labelledby="stage-label stage-value">
             <span class="picker-dot stage-${status}"></span><span id="stage-value">${stages[status]}</span>${icon('chevron', 17)}
@@ -867,11 +913,13 @@ function ideaForm(item) {
         },
     );
     const picker = dialog.querySelector('.stage-picker');
-    bindPicker(picker, (option) => {
-        const status = option.dataset.stage;
+    bindPicker(picker, { options: stages, value: status, label: 'Этап' }, (status) => {
         picker.querySelector('input[name=status]').value = status;
-        picker.querySelector('#stage-value').textContent = stages[status];
-        picker.querySelector('.picker-dot').className = `picker-dot stage-${status}`;
+        const stageLabel = picker.querySelector('#stage-value');
+        if (stageLabel) {
+            stageLabel.textContent = stages[status];
+            picker.querySelector('.picker-dot').className = `picker-dot stage-${status}`;
+        }
     });
 }
 
@@ -888,9 +936,10 @@ async function editIdeaMetadata(openPanel) {
     );
 }
 
-function bindPicker(picker, onSelect) {
+function bindPicker(picker, config, onChange) {
     const trigger = picker.querySelector('[aria-haspopup=listbox]');
     const menu = picker.querySelector('[role=listbox]');
+    if (useSharedPicker(trigger, menu, { ...config, onChange })) return;
     const options = [...menu.querySelectorAll('[role=option]')];
     const selected = () => menu.querySelector('[aria-selected=true]');
     function close(refocus = false) {
@@ -909,7 +958,7 @@ function bindPicker(picker, onSelect) {
         if (!option) return;
         selected().setAttribute('aria-selected', 'false');
         option.setAttribute('aria-selected', 'true');
-        onSelect(option);
+        onChange(option.dataset.stage ?? option.dataset.sort);
         close(true);
     });
     picker.addEventListener('focusout', (event) => {
@@ -943,6 +992,7 @@ function confirmDelete() {
         `<p>«${escape(target.workingTitle)}» будет удалена вместе со сценариями и их версиями.</p>`,
         {
             submitLabel: 'Удалить идею',
+            submitVariant: 'danger',
             submit: async () => {
                 if (!(await readyToLeave()))
                     throw new Error('Сначала разберись с изменениями в черновике.');
@@ -952,7 +1002,6 @@ function confirmDelete() {
             },
         },
     );
-    dialog.querySelector('[type=submit]').classList.replace('primary', 'danger');
 }
 
 async function newScript() {
@@ -1138,6 +1187,8 @@ async function logout() {
 const fieldUI = createFieldUI({
     dialog,
     showDialog,
+    enhanceControls,
+    useSharedPicker,
     closeDialog,
     escape,
     getClient: () => client,

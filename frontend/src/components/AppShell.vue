@@ -72,15 +72,16 @@ function signedIn() {
                 <template #leading><Plus /></template>Новая идея
             </BaseButton>
 
-            <button
-                type="button"
+            <BaseButton
+                variant="ghost"
+                size="sm"
                 class="mobile-stages"
                 :aria-expanded="sidebarOpen"
                 aria-controls="studio-nav"
                 @click="sidebarOpen = !sidebarOpen"
             >
-                <PanelsTopLeft :size="16" aria-hidden="true" />Разделы
-            </button>
+                <template #leading><PanelsTopLeft /></template>Разделы
+            </BaseButton>
             <nav
                 id="studio-nav"
                 class="studio-nav"
@@ -88,9 +89,10 @@ function signedIn() {
                 aria-label="Разделы студии"
             >
                 <RouterLink :to="{ name: Routes.library }" custom v-slot="{ href, navigate }">
-                    <a
+                    <BaseButton
+                        variant="navigation"
+                        block
                         :href="href"
-                        class="studio-nav-link"
                         :aria-current="
                             route.name === Routes.library && !route.query.status
                                 ? 'page'
@@ -101,8 +103,8 @@ function signedIn() {
                             navigate($event);
                         "
                     >
-                        <PanelsTopLeft :size="17" aria-hidden="true" />Все идеи
-                    </a>
+                        <template #leading><PanelsTopLeft /></template>Все идеи
+                    </BaseButton>
                 </RouterLink>
                 <p class="studio-nav-caption">Этапы</p>
                 <RouterLink
@@ -112,19 +114,19 @@ function signedIn() {
                     custom
                     v-slot="{ href, navigate }"
                 >
-                    <a
+                    <BaseButton
+                        variant="navigation"
+                        block
                         :href="href"
-                        class="studio-nav-link"
                         :aria-current="route.query.status === stage.value ? 'page' : undefined"
                         @click="
                             sidebarOpen = false;
                             navigate($event);
                         "
                     >
-                        <component :is="stage.icon" :size="17" aria-hidden="true" />{{
-                            stage.label
-                        }}
-                    </a>
+                        <template #leading><component :is="stage.icon" /></template
+                        >{{ stage.label }}
+                    </BaseButton>
                 </RouterLink>
             </nav>
 

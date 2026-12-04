@@ -46,7 +46,7 @@ export function useLibraryLocation() {
             fieldMax: fieldId && !fieldValue ? term(current.fieldMax, 50) : undefined,
         };
     });
-    const view = computed(() => (route.query.layout === 'list' ? 'list' : 'grid'));
+    const view = computed(() => (route.query.layout === 'grid' ? 'grid' : 'list'));
 
     function navigate(patch: LocationQueryRaw, replace = false) {
         return router[replace ? 'replace' : 'push']({
@@ -62,7 +62,7 @@ export function useLibraryLocation() {
             params: { id },
             query: {
                 demo: demo ? '1' : undefined,
-                from: from === '/' ? undefined : from,
+                from: from.includes('?') ? from : undefined,
                 script,
             },
         };

@@ -1,4 +1,5 @@
 export const Routes = {
+    dashboard: 'dashboard',
     library: 'library',
     idea: 'idea',
     tags: 'tags',

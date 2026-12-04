@@ -8,6 +8,7 @@ export const stages = {
     published: 'Опубликовано',
 } as const;
 export type IdeaStatus = keyof typeof stages;
+export type IdeaStatusCount = { status: IdeaStatus; count: number };
 export const stageOptions = (Object.keys(stages) as IdeaStatus[]).map((value) => ({
     value,
     label: stages[value],

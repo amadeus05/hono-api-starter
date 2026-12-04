@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
-import { ArrowDownUp, LayoutGrid, List, Plus, Sparkles, TriangleAlert } from '@lucide/vue';
+import { ArrowDownUp, LayoutGrid, List, Plus, TriangleAlert } from '@lucide/vue';
 import type { LocationQueryRaw } from 'vue-router';
 import { listIdeas } from '../api/ideasApi';
 import { pageSizes, useLibraryLocation } from '../composables/useLibraryLocation';
@@ -83,37 +83,19 @@ async function created() {
 <template>
     <div class="studio-page">
         <header class="library-header">
-            <div>
-                <h1 class="page-title">Библиотека идей</h1>
-                <p class="page-subtitle">От первого «а что, если» до готового мультфильма.</p>
+            <div class="library-title">
+                <h1 id="library-title" class="page-title">{{ title }}</h1>
+                <span v-if="data && !error" class="library-count" aria-label="Всего идей">{{
+                    data.meta.total
+                }}</span>
             </div>
             <BaseButton size="lg" @click="emit('newIdea')"
                 ><template #leading><Plus /></template>Новая идея</BaseButton
             >
         </header>
 
-        <section class="studio-hero" aria-labelledby="hero-title">
-            <img :src="'/workspace/hero.webp'" alt="" fetchpriority="high" />
-            <div class="hero-content">
-                <div class="hero-name">
-                    <Sparkles :size="16" aria-hidden="true" />WHAT IF STUDIO
-                </div>
-                <h2 id="hero-title">А что, если…</h2>
-                <p>Запиши мысль, пока она не улетела.</p>
-                <BaseButton variant="secondary" class="hero-button" @click="emit('newIdea')">
-                    <template #leading><Plus /></template>Записать идею
-                </BaseButton>
-            </div>
-        </section>
-
         <section class="idea-library" aria-labelledby="library-title" :aria-busy="loading">
             <header class="library-toolbar">
-                <div class="library-title">
-                    <h2 id="library-title" class="panel-title">{{ title }}</h2>
-                    <span v-if="data && !error" class="library-count" aria-label="Всего идей">{{
-                        data.meta.total
-                    }}</span>
-                </div>
                 <div class="library-controls">
                     <div class="library-search">
                         <BaseSearchField
@@ -150,7 +132,7 @@ async function created() {
                             icon-only
                             aria-label="Плитка"
                             :aria-pressed="view === 'grid'"
-                            @click="navigate({ layout: undefined }, true)"
+                            @click="navigate({ layout: 'grid' }, true)"
                             ><template #leading><LayoutGrid /></template
                         ></BaseButton>
                         <BaseButton
@@ -159,7 +141,7 @@ async function created() {
                             icon-only
                             aria-label="Список"
                             :aria-pressed="view === 'list'"
-                            @click="navigate({ layout: 'list' }, true)"
+                            @click="navigate({ layout: undefined }, true)"
                             ><template #leading><List /></template
                         ></BaseButton>
                     </div>

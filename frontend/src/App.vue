@@ -20,7 +20,7 @@ const router = useRouter();
 
 async function newIdea() {
     if (checking.value || failure.value) return;
-    if (route.name !== Routes.library) {
+    if (route.name !== Routes.library && route.name !== Routes.dashboard) {
         await router.push({ name: Routes.library });
         if (route.name !== Routes.library) return;
     }
@@ -66,7 +66,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restoreSession));
         </div>
         <RouterView v-else v-slot="{ Component, route }">
             <component
-                v-if="route.name === Routes.library"
+                v-if="route.name === Routes.library || route.name === Routes.dashboard"
                 :is="Component"
                 :key="profile?.id ?? 'demo'"
                 v-model:create="create"

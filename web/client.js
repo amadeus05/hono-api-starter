@@ -428,6 +428,11 @@ export function demoClient() {
         }
     }
     return {
+        summarizeIdeas() {
+            const counts = new Map();
+            for (const { status } of ideas) counts.set(status, (counts.get(status) ?? 0) + 1);
+            return { data: Array.from(counts, ([status, count]) => ({ status, count })) };
+        },
         async list({
             search = '',
             status,

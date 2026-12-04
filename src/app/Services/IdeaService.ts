@@ -1,4 +1,4 @@
-import { and, eq, exists, inArray, min, sql, type SQL } from 'drizzle-orm';
+import { and, count, eq, exists, inArray, min, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import { BaseCrudService, type AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
@@ -36,6 +36,14 @@ export class IdeaService extends BaseCrudService<
 
     protected override scope() {
         return eq(ideas.ownerId, this.ownerId);
+    }
+
+    async summary() {
+        return this.db
+            .select({ status: ideas.status, count: count() })
+            .from(ideas)
+            .where(this.scope())
+            .groupBy(ideas.status);
     }
 
     override async delete(idea: Idea) {

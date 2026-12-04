@@ -5,12 +5,12 @@ const entry = (query = '') =>
     new URL(studioEntryPath(new URLSearchParams(query)), 'http://localhost');
 
 describe('studio entry links', () => {
-    it('opens the Vue library and keeps supported library filters', () => {
+    it('opens analytics by default and sends library filters to the dedicated page', () => {
         expect(entry().pathname).toBe('/studio/');
         const url = entry(
             'status=writing&layout=list&page=2&idea=invalid&returnTo=https://example.com',
         );
-        expect(url.pathname).toBe('/studio/');
+        expect(url.pathname).toBe('/studio/ideas');
         expect(Object.fromEntries(url.searchParams)).toEqual({
             status: 'writing',
             layout: 'list',
@@ -44,6 +44,12 @@ describe('studio entry links', () => {
             versions: '1',
             from: filters,
         });
+    });
+
+    it('keeps the dedicated library address on idea links', () => {
+        const from = '/ideas?status=producing';
+        const url = entry(new URLSearchParams({ idea: '42', from }).toString());
+        expect(url.searchParams.get('from')).toBe(from);
     });
 
     it('ignores unsafe identifiers and external return addresses', () => {

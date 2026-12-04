@@ -10,6 +10,14 @@ export const router = createRouter({
     routes: [
         {
             path: '/',
+            name: Routes.dashboard,
+            component: () => import('../views/StudioDashboardView.vue'),
+            meta: { title: 'Аналитика' },
+            beforeEnter: ({ query }) =>
+                Object.keys(query).length ? { name: Routes.library, query, replace: true } : true,
+        },
+        {
+            path: '/ideas',
             name: Routes.library,
             component: () => import('../views/IdeaLibraryView.vue'),
             meta: { title: 'Библиотека идей' },

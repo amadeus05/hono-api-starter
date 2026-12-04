@@ -9,6 +9,32 @@ beforeEach(async () => {
     test = await testApp();
 });
 
+it('summarizes ideas by stage for the signed-in owner', async () => {
+    const owner = await register('SummaryOwner');
+    const other = await register('SummaryOther');
+    expect((await request('/ideas/summary')).status).toBe(401);
+    const empty = await request('/ideas/summary', owner);
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual({ data: [] });
+
+    await createIdea(owner, 'First idea');
+    await createIdea(owner, 'Second idea');
+    const id = await createIdea(owner, 'Animation in progress');
+    expect((await request(`/ideas/${id}`, owner, 'PATCH', { status: 'producing' })).status).toBe(
+        200,
+    );
+    await createIdea(other, 'Private idea');
+
+    const summary = await request('/ideas/summary', owner);
+    expect(summary.status).toBe(200);
+    expect(await summary.json()).toEqual({
+        data: [
+            { status: 'inbox', count: 2 },
+            { status: 'producing', count: 1 },
+        ],
+    });
+});
+
 it('assigns owned tags to a script without changing its draft revision', async () => {
     const owner = await register('ScriptOwner');
     const other = await register('ScriptOther');

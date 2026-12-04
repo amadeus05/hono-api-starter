@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
+    ChartNoAxesColumnIncreasing,
     Check,
     Clapperboard,
     Inbox,
@@ -52,8 +53,8 @@ const initials = computed(() =>
 const sidebarOpen = ref(false);
 
 async function logout() {
-    await router.push({ name: Routes.library });
-    if (route.name === Routes.library) signOut();
+    await router.push({ name: Routes.dashboard });
+    if (route.name === Routes.dashboard) signOut();
 }
 
 function signedIn() {
@@ -81,9 +82,9 @@ function signedIn() {
         <a class="skip-link" href="#main">К содержимому</a>
         <aside class="studio-sidebar">
             <RouterLink
-                :to="{ name: Routes.library }"
+                :to="{ name: Routes.dashboard }"
                 class="studio-brand"
-                aria-label="What If Studio, к библиотеке"
+                aria-label="What If Studio, к аналитике"
             >
                 <img :src="'/workspace/mark.svg'" alt="" width="42" height="42" />
                 <span
@@ -112,6 +113,15 @@ function signedIn() {
                 :class="{ 'is-open': sidebarOpen }"
                 aria-label="Разделы студии"
             >
+                <BaseButton
+                    variant="navigation"
+                    block
+                    :to="{ name: Routes.dashboard }"
+                    :aria-current="route.name === Routes.dashboard ? 'page' : undefined"
+                    @click="sidebarOpen = false"
+                >
+                    <template #leading><ChartNoAxesColumnIncreasing /></template>Аналитика
+                </BaseButton>
                 <RouterLink :to="{ name: Routes.library }" custom v-slot="{ href, navigate }">
                     <BaseButton
                         variant="navigation"
@@ -160,7 +170,11 @@ function signedIn() {
                         variant="navigation"
                         block
                         :href="href"
-                        :aria-current="route.query.status === stage.value ? 'page' : undefined"
+                        :aria-current="
+                            route.name === Routes.library && route.query.status === stage.value
+                                ? 'page'
+                                : undefined
+                        "
                         @click="
                             sidebarOpen = false;
                             navigate($event);

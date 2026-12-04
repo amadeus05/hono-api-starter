@@ -48,6 +48,7 @@ export function createIdeaRoutes() {
     const attachmentParams = validate(AttachmentParamsSchema, 'param');
 
     routes.use('*', jwtAuth);
+    routes.get('/summary', ideas.summary);
     registerApiResource(routes, '/', ideas, {
         index: [validate(IdeaQuerySchema, 'query')],
         store: [ideaBody, validate(CreateIdeaSchema)],

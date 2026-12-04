@@ -80,6 +80,11 @@ export class IdeaController extends BaseCrudController<IdeaService> {
         return new IdeaPolicy();
     }
 
+    summary = async (c: Context<AppEnv>) => {
+        await this.authorize(c, 'index');
+        return c.json({ data: await this.getService(c).summary() });
+    };
+
     updateTags = async (c: Context<AppEnv>) => {
         const service = this.getService(c);
         const idea = await service.findOrFail(this.id(c));

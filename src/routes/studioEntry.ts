@@ -22,14 +22,20 @@ function positiveId(value: string | null) {
 
 function librarySource(query: URLSearchParams, idea: number) {
     const direct = query.get('from');
-    if (direct?.startsWith('/?')) return direct;
+    if (isLibrarySource(direct)) return direct;
 
     const returnTo = query.get('returnTo');
     const match = returnTo?.match(/^\/studio\/ideas\/(\d+)\?(.*)$/);
     if (match && positiveId(match[1]) === idea) {
         const from = new URLSearchParams(match[2]).get('from');
-        if (from?.startsWith('/?')) return from;
+        if (isLibrarySource(from)) return from;
     }
+}
+
+function isLibrarySource(path: string | null): path is string {
+    return Boolean(
+        path && (path === '/ideas' || path.startsWith('/ideas?') || path.startsWith('/?')),
+    );
 }
 
 export function studioEntryPath(query: URLSearchParams) {
@@ -56,5 +62,6 @@ export function studioEntryPath(query: URLSearchParams) {
     }
 
     const search = params.toString();
-    return '/studio/' + (idea === undefined ? '' : 'ideas/' + idea) + (search ? '?' + search : '');
+    const path = idea === undefined ? (search ? 'ideas' : '') : 'ideas/' + idea;
+    return '/studio/' + path + (search ? '?' + search : '');
 }

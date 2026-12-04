@@ -101,6 +101,13 @@ export function createIdeaRoutes() {
     );
     routes.get(variant, variantParams, ideas.showScript);
     routes.put(
+        variant + '/fields',
+        variantParams,
+        bodyLimit({ maxSize: 640 * 1024 }),
+        validate(IdeaFieldsSchema),
+        ideas.updateScriptFields,
+    );
+    routes.put(
         variant + '/tags',
         variantParams,
         smallBody,

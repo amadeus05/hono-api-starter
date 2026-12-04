@@ -92,6 +92,13 @@
       "when": 1796408198929,
       "tag": "0012_script_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1796420152762,
+      "tag": "0013_script_field_values",
+      "breakpoints": true
     }
   ]
 }

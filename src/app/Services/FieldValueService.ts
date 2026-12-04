@@ -6,24 +6,32 @@ import {
     customFields,
     attachmentFieldValues,
     ideaFieldValues,
+    scriptFieldValues,
     type CustomField,
     type FieldValue,
 } from '../../database/schema/customFields';
-import { ideas } from '../../database/schema/ideas';
+import { ideas, scriptVariants } from '../../database/schema/ideas';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
 import type { FieldWriteDto, IdeaFieldChanges } from '../Http/Requests/FieldRequests';
 import type { IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { encodeFieldValue, fieldColumns, FieldService, normalizeFieldText } from './FieldService';
 
+const valueTables = {
+    idea: ideaFieldValues,
+    attachment: attachmentFieldValues,
+    script: scriptFieldValues,
+};
+const childTables = { attachment: ideaAttachments, script: scriptVariants };
+
 export class FieldValueService {
     constructor(
         private readonly db: AnySqliteDatabase,
         private readonly ownerId: number,
-        private readonly scope: 'idea' | 'attachment' = 'idea',
+        private readonly scope: keyof typeof valueTables = 'idea',
     ) {}
 
     private get table() {
-        return this.scope === 'attachment' ? attachmentFieldValues : ideaFieldValues;
+        return valueTables[this.scope];
     }
 
     async list(recordIds: number[]) {
@@ -133,23 +141,23 @@ export class FieldValueService {
 
     private async assertTarget(db: AnySqliteDatabase, recordId: number, parentIdeaId?: number) {
         const owner = eq(ideas.ownerId, this.ownerId);
-        const [target] =
-            this.scope === 'attachment'
-                ? await db
-                      .select({ id: ideaAttachments.id })
-                      .from(ideaAttachments)
-                      .innerJoin(ideas, eq(ideas.id, ideaAttachments.ideaId))
-                      .where(
-                          and(
-                              owner,
-                              eq(ideaAttachments.id, recordId),
-                              parentIdeaId === undefined ? undefined : eq(ideas.id, parentIdeaId),
-                          ),
-                      )
-                : await db
-                      .select({ id: ideas.id })
-                      .from(ideas)
-                      .where(and(owner, eq(ideas.id, recordId)));
+        const child = this.scope === 'idea' ? undefined : childTables[this.scope];
+        const [target] = child
+            ? await db
+                  .select({ id: child.id })
+                  .from(child)
+                  .innerJoin(ideas, eq(ideas.id, child.ideaId))
+                  .where(
+                      and(
+                          owner,
+                          eq(child.id, recordId),
+                          parentIdeaId === undefined ? undefined : eq(ideas.id, parentIdeaId),
+                      ),
+                  )
+            : await db
+                  .select({ id: ideas.id })
+                  .from(ideas)
+                  .where(and(owner, eq(ideas.id, recordId)));
         if (!target) throw AppException.resourceNotFound();
     }
 
@@ -161,7 +169,7 @@ export class FieldValueService {
     ) {
         const changesType = field.kind !== definition.kind;
         if (!changesType && definition.kind !== 'select') return;
-        const check = (table: typeof ideaFieldValues | typeof attachmentFieldValues) =>
+        const check = (table: (typeof valueTables)[keyof typeof valueTables]) =>
             db
                 .select({ id: table.recordId })
                 .from(table)
@@ -173,10 +181,10 @@ export class FieldValueService {
                     ),
                 )
                 .limit(1);
-        const conflicts = await Promise.all([check(ideaFieldValues), check(attachmentFieldValues)]);
+        const conflicts = await Promise.all(Object.values(valueTables).map(check));
         if (conflicts.some((rows) => rows.length)) {
             throw new AppException(
-                'This change conflicts with values on other ideas or attachments',
+                'This change conflicts with values on other records',
                 409,
                 undefined,
                 {

@@ -254,6 +254,17 @@ function ideaTagChanged(id: number, tag?: Tag) {
 function materialFieldsDeleted(ids: number[]) {
     if (idea.value)
         idea.value = { ...idea.value, fields: removeFieldValues(idea.value.fields, ids) };
+    editor.value?.removeFields(ids);
+}
+
+function scriptFieldsDeleted(ids: number[]) {
+    materialFieldsDeleted(ids);
+    materialsPanel.value?.removeFields(ids);
+}
+
+function ideaFieldsDeleted(ids: number[]) {
+    editor.value?.removeFields(ids);
+    materialsPanel.value?.removeFields(ids);
 }
 
 async function deleteIdea() {
@@ -473,6 +484,7 @@ onScopeDispose(() => {
                     :api="api"
                     :metadata="metadataApi"
                     @tag-changed="scriptTagChanged"
+                    @fields-deleted="scriptFieldsDeleted"
                     :recovery-key="recoveryKey"
                 />
                 <EmptyState
@@ -494,7 +506,7 @@ onScopeDispose(() => {
                 :remove="deleteIdea"
                 @updated="replaceIdea"
                 @tag-changed="ideaTagChanged"
-                @fields-deleted="materialsPanel?.removeFields($event)"
+                @fields-deleted="ideaFieldsDeleted"
             />
             <ScriptLabelDialog
                 v-model="createOpen"

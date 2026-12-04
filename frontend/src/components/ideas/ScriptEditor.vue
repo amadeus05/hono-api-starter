@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue';
-import { Check, Save, Tag as TagIcon, TriangleAlert } from '@lucide/vue';
+import { Check, Layers, Save, Tag as TagIcon, TriangleAlert } from '@lucide/vue';
 import type { ScriptsApi } from '../../api/scriptsApi';
 import type { MetadataApi } from '../../api/metadataApi';
-import { replaceAssignedTag, type Tag } from '../../models/Idea.model';
+import {
+    removeFieldValues,
+    replaceAssignedTag,
+    type FieldChanges,
+    type Tag,
+} from '../../models/Idea.model';
 import type { Script, ScriptSnapshot } from '../../models/Script.model';
 import { useScriptDraft } from '../../composables/useScriptDraft';
 import { toast } from '../../composables/useToast';
@@ -13,6 +18,7 @@ import BaseTextControl from '../ui/BaseTextControl.vue';
 import ScriptHistory from './ScriptHistory.vue';
 import ScriptLabelDialog from './ScriptLabelDialog.vue';
 import TagsDrawer from '../metadata/TagsDrawer.vue';
+import FieldsDrawer from '../metadata/FieldsDrawer.vue';
 
 const props = defineProps<{
     script: Script;
@@ -20,9 +26,21 @@ const props = defineProps<{
     metadata: MetadataApi;
     recoveryKey?: string;
 }>();
-const emit = defineEmits<{ tagChanged: [id: number, tag?: Tag] }>();
+const emit = defineEmits<{ tagChanged: [id: number, tag?: Tag]; fieldsDeleted: [ids: number[]] }>();
 const tagsOpen = ref(false);
 const assignedTags = ref(props.script.tags ?? []);
+const fieldsOpen = ref(false);
+const fields = ref(props.script.fields ?? {});
+const fieldCount = computed(() => Object.keys(fields.value).length);
+
+async function applyFields(changes: FieldChanges) {
+    fields.value = (await props.api.setFields(props.script.id, changes)).data;
+    if (changes.deletedFieldIds.length) emit('fieldsDeleted', changes.deletedFieldIds);
+}
+
+function removeFields(ids: number[]) {
+    fields.value = removeFieldValues(fields.value, ids);
+}
 
 async function applyTags(ids: number[]) {
     assignedTags.value = (await props.api.setTags(props.script.id, ids)).data;
@@ -176,7 +194,7 @@ function saveShortcut(event: KeyboardEvent) {
     }
 }
 
-defineExpose({ prepareToLeave, updateTag, currentText: () => text.value });
+defineExpose({ prepareToLeave, updateTag, removeFields, currentText: () => text.value });
 </script>
 
 <template>
@@ -219,6 +237,21 @@ defineExpose({ prepareToLeave, updateTag, currentText: () => text.value });
                         </BaseButton>
                     </template>
                 </TagsDrawer>
+                <FieldsDrawer
+                    v-model="fieldsOpen"
+                    title="Поля сценария"
+                    :values="fields"
+                    :list="metadata.listFields"
+                    :apply="applyFields"
+                >
+                    <template #trigger>
+                        <BaseButton variant="secondary">
+                            <template #leading><Layers /></template>Поля<span v-if="fieldCount">
+                                · {{ fieldCount }}</span
+                            >
+                        </BaseButton>
+                    </template>
+                </FieldsDrawer>
                 <ScriptHistory
                     v-model="history"
                     :script-id="script.id"

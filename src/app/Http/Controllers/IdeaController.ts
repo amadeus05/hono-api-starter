@@ -116,7 +116,21 @@ export class IdeaController extends BaseCrudController<IdeaService> {
     showScript = async (c: Context<AppEnv>) => {
         const { ideaId, service } = await this.scripts(c, 'show');
         const { variantId } = this.validated<ScriptParams>(c, 'param');
-        return c.json(await service.show(ideaId, variantId, this.userId(c)));
+        const script = await service.show(ideaId, variantId, this.userId(c));
+        const fields = await this.scriptFields(c).list([variantId]);
+        return c.json({ ...script, fields: fields.get(variantId) ?? {} });
+    };
+
+    private scriptFields(c: Context<AppEnv>) {
+        return new FieldValueService(this.container(c).db, this.userId(c), 'script');
+    }
+
+    updateScriptFields = async (c: Context<AppEnv>) => {
+        const { ideaId } = await this.scripts(c, 'update');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        const service = this.scriptFields(c);
+        await service.set(variantId, this.validated<IdeaFieldChanges>(c), ideaId);
+        return c.json({ data: (await service.list([variantId])).get(variantId) ?? {} });
     };
 
     updateScriptTags = async (c: Context<AppEnv>) => {

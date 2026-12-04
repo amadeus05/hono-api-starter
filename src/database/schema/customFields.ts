@@ -7,7 +7,7 @@ import {
     text,
     uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
-import { ideas } from './ideas';
+import { ideas, scriptVariants } from './ideas';
 import { ideaAttachments } from './ideaAttachments';
 import { users } from './users';
 
@@ -86,6 +86,25 @@ export const attachmentFieldValues = sqliteTable(
             table.numberValue,
             table.recordId,
         ),
+    }),
+);
+
+export const scriptFieldValues = sqliteTable(
+    'script_field_values',
+    {
+        recordId: integer('variant_id')
+            .notNull()
+            .references(() => scriptVariants.id, { onDelete: 'cascade' }),
+        fieldId: integer('field_id')
+            .notNull()
+            .references(() => customFields.id, { onDelete: 'cascade' }),
+        textValue: text('text_value'),
+        normalizedText: text('normalized_text'),
+        numberValue: real('number_value'),
+    },
+    (table) => ({
+        key: primaryKey({ columns: [table.recordId, table.fieldId] }),
+        byField: index('script_fields_field_idx').on(table.fieldId),
     }),
 );
 

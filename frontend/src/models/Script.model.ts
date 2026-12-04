@@ -1,4 +1,4 @@
-import type { Tag } from './Idea.model';
+import type { FieldValue, Tag } from './Idea.model';
 
 export interface Script {
     id: number;
@@ -8,6 +8,7 @@ export interface Script {
     revision: number;
     updatedAt?: string;
     tags?: Tag[];
+    fields?: Record<number, FieldValue>;
 }
 
 export interface ScriptVersion {

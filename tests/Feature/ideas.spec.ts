@@ -36,6 +36,54 @@ it('assigns owned tags to a script without changing its draft revision', async (
 
 afterEach(() => test?.close());
 
+it('stores custom field values per script and protects values across the shared catalog', async () => {
+    const owner = await register('ScriptFieldOwner');
+    const other = await register('ScriptFieldOther');
+    const id = await createIdea(owner, 'Script fields');
+    const idea = '/ideas/' + id;
+    const collection = idea + '/scripts';
+    const first = await (await request(collection, owner, 'POST', { label: 'First' })).json();
+    const second = await (await request(collection, owner, 'POST', { label: 'Second' })).json();
+    const path = collection + '/' + first.id;
+    const definition = { name: 'Narrator', kind: 'text' };
+    const added = await request(path + '/fields', owner, 'PUT', {
+        values: [],
+        newFields: [{ definition, value: 'Alice' }],
+    });
+    expect(added.status).toBe(200);
+    const {
+        data: [field],
+    } = await (await request('/fields', owner)).json();
+    expect(await added.json()).toEqual({ data: { [field.id]: 'Alice' } });
+
+    const values = { values: [{ fieldId: field.id, value: 'Bob' }] };
+    expect((await request(path + '/fields', other, 'PUT', values)).status).toBe(404);
+    const secondPath = collection + '/' + second.id;
+    expect((await request(secondPath + '/fields', owner, 'PUT', values)).status).toBe(200);
+    expect(await (await request(secondPath, owner)).json()).toMatchObject({
+        fields: { [field.id]: 'Bob' },
+    });
+    expect(
+        (
+            await request(idea + '/fields', owner, 'PUT', {
+                values: [],
+                editedFields: [
+                    { fieldId: field.id, definition: { ...definition, kind: 'number' }, value: 12 },
+                ],
+            })
+        ).status,
+    ).toBe(409);
+    expect(
+        (await request(path + '/versions', owner, 'POST', { label: 'Draft', revision: 0 })).status,
+    ).toBe(201);
+    expect(await (await request(path, owner)).json()).toMatchObject({
+        revision: 0,
+        fields: { [field.id]: 'Alice' },
+    });
+    expect((await request('/fields/' + field.id, owner, 'DELETE')).status).toBe(204);
+    expect(await (await request(path, owner)).json()).toMatchObject({ fields: {} });
+});
+
 function request(path: string, token?: string, method = 'GET', payload?: unknown) {
     const headers = new Headers();
     if (token) headers.set('Authorization', `Bearer ${token}`);

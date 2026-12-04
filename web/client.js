@@ -207,6 +207,7 @@ export function demoClient() {
     const attachments = [];
     const materialTags = new Map();
     const materialFields = new Map();
+    const scriptFields = new Map();
     const presentAttachment = (item) => ({
         ...item,
         tags: tags
@@ -349,7 +350,7 @@ export function demoClient() {
         { editedFields = [], deletedFieldIds = [] } = {},
     ) {
         const values = { ...targetFields.get(id) };
-        const otherValues = [fieldValues, materialFields].flatMap((store) =>
+        const otherValues = [fieldValues, materialFields, scriptFields].flatMap((store) =>
             [...store]
                 .filter(([key]) => store !== targetFields || key !== id)
                 .map(([, fields]) => fields),
@@ -399,7 +400,11 @@ export function demoClient() {
         nextId += added;
         targetFields.set(id, values);
         for (const fieldId of deletedFieldIds) {
-            for (const stored of [...fieldValues.values(), ...materialFields.values()])
+            for (const stored of [
+                ...fieldValues.values(),
+                ...materialFields.values(),
+                ...scriptFields.values(),
+            ])
                 delete stored[fieldId];
         }
     }
@@ -601,6 +606,7 @@ export function demoClient() {
             fieldCatalog.splice(fieldCatalog.indexOf(find(fieldCatalog, id)), 1);
             for (const values of fieldValues.values()) delete values[id];
             for (const values of materialFields.values()) delete values[id];
+            for (const values of scriptFields.values()) delete values[id];
         },
         async setIdeaFields(id, updates, newFields, edits) {
             const idea = find(ideas, id);
@@ -624,7 +630,16 @@ export function demoClient() {
             return { ...item };
         },
         async script(id, sid) {
-            return { ...script(id, sid), tags: assignedScriptTags(sid) };
+            return {
+                ...script(id, sid),
+                tags: assignedScriptTags(sid),
+                fields: { ...scriptFields.get(sid) },
+            };
+        },
+        async setScriptFields(id, sid, values, newFields, edits) {
+            script(id, sid);
+            applyFieldChanges(scriptFields, sid, values, newFields, edits);
+            return { data: { ...scriptFields.get(sid) } };
         },
         async setScriptTags(id, sid, tagIds) {
             script(id, sid);

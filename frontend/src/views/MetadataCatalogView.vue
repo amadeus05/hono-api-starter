@@ -284,7 +284,7 @@ onBeforeRouteUpdate(() => !busy.value);
             :description="
                 editing && isField(editing)
                     ? 'Тип поля · ' + kindLabels[editing.kind]
-                    : 'Доступно для идей и материалов.'
+                    : 'Доступно для идей, сценариев и материалов.'
             "
             :side="fields ? 'right' : 'left'"
             :busy="busy"
@@ -324,7 +324,7 @@ onBeforeRouteUpdate(() => !busy.value);
                 fields
                     ? 'Поле «' +
                       deleting?.name +
-                      '» и его значения исчезнут из всех идей и материалов.'
+                      '» и его значения исчезнут из всех идей, сценариев и материалов.'
                     : 'Тег «' + deleting?.name + '» исчезнет из всех идей, сценариев и материалов.'
             "
             :confirm-label="fields ? 'Удалить поле' : 'Удалить тег'"

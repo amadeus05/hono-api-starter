@@ -96,6 +96,13 @@
     min-width: 0;
     overflow: clip;
 }
+.idea-detail-page.studio-page--script {
+    padding-bottom: 24px;
+}
+.script-editor .control--editor {
+    height: var(--script-field-height, 300px);
+    min-height: 144px;
+}
 .script-editor-header {
     display: flex;
     justify-content: space-between;

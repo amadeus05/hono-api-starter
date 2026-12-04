@@ -23,6 +23,28 @@ const comparing = ref(false);
 const remote = shallowRef<Script>();
 const compareError = ref('');
 const compareRequest = new AbortController();
+const editor = ref<HTMLElement>();
+let sizeObserver: ResizeObserver | undefined;
+
+onMounted(() => {
+    const panel = editor.value;
+    const page = panel?.closest<HTMLElement>('.idea-detail-page');
+    const field = panel?.querySelector('textarea');
+    const footer = panel?.querySelector('footer');
+    if (!panel || !page || !field || !footer) return;
+
+    const fit = () => {
+        if (!field.getClientRects().length) return;
+        const top = field.getBoundingClientRect().top + window.scrollY;
+        const bottom = footer.offsetHeight + panel.clientTop + parseFloat(getComputedStyle(page).paddingBottom);
+        panel.style.setProperty('--script-field-height', Math.floor(document.documentElement.clientHeight - top - bottom) + 'px');
+    };
+    sizeObserver = new ResizeObserver(fit);
+    for (const element of [...page.children, panel, footer]) sizeObserver.observe(element);
+    window.addEventListener('resize', fit);
+    onScopeDispose(() => window.removeEventListener('resize', fit));
+    fit();
+});
 
 const integer = new Intl.NumberFormat('ru');
 const plural = new Intl.PluralRules('ru');
@@ -52,6 +74,7 @@ onMounted(() => window.addEventListener('beforeunload', beforeUnload));
 onScopeDispose(() => {
     window.removeEventListener('beforeunload', beforeUnload);
     compareRequest.abort();
+    sizeObserver?.disconnect();
 });
 
 async function openSnapshot() {
@@ -132,6 +155,7 @@ defineExpose({ prepareToLeave, currentText: () => text.value });
 
 <template>
     <section
+        ref="editor"
         class="studio-surface script-editor"
         :aria-label="script.label"
         @keydown="saveShortcut"

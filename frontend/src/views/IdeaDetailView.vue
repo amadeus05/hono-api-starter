@@ -296,6 +296,7 @@ onScopeDispose(() => {
 <template>
     <div
         class="studio-page idea-detail-page"
+        :class="{ 'studio-page--script': !showMaterials }"
         :aria-busy="loading || (!showMaterials && loadingScript)"
     >
         <BaseButton variant="ghost" size="sm" class="idea-back" :to="back">

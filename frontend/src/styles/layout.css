@@ -389,7 +389,11 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .idea-grid--list {
-    grid-template-columns: 1fr;
+    --idea-list-columns: 36px minmax(0, 1fr) clamp(120px, 16%, 210px) 143px 86px 24px;
+    --idea-list-gap: 14px;
+    --idea-list-padding: 16px;
+    container-type: inline-size;
+    display: block;
 }
 .idea-card,
 .idea-skeleton {
@@ -456,8 +460,11 @@
     color: var(--label-green-text, #176549);
     background: var(--label-green-bg, #e3f5ec);
 }
-.idea-card-content {
+.idea-card-details {
     flex: 1;
+}
+.idea-card-details,
+.idea-card-content {
     min-width: 0;
 }
 .idea-card h3 {
@@ -551,19 +558,167 @@
 .idea-open {
     color: var(--accent-hover);
 }
-.idea-grid--list .idea-card {
+.idea-list-header,
+.idea-grid--list .idea-card,
+.idea-grid--list .idea-skeleton {
     display: grid;
     align-items: center;
-    grid-template-columns: minmax(124px, 21%) minmax(0, 1fr) 123px;
-    min-height: 80px;
+    grid-template-columns: var(--idea-list-columns);
+    column-gap: var(--idea-list-gap);
+    padding-inline: var(--idea-list-padding);
 }
-.idea-grid--list .idea-card-head {
-    justify-content: flex-start;
+.idea-list-header {
+    min-height: 39px;
+    border-bottom: 1px solid var(--line);
+    border-start-start-radius: calc(var(--radius) - 1px);
+    border-start-end-radius: calc(var(--radius) - 1px);
+    background: var(--surface-subtle);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 760;
 }
-.idea-grid--list .idea-card-footer {
+.idea-list-header > :first-child {
+    grid-column: 2;
+}
+.idea-grid--list :is(.idea-card, .idea-skeleton) {
+    min-height: 71px;
+    padding-block: 12px;
     border: 0;
-    padding: 0;
-    justify-content: flex-end;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+.idea-grid--list :is(.idea-card, .idea-skeleton) + :is(.idea-card, .idea-skeleton) {
+    border-top: 1px solid var(--line);
+}
+.idea-grid--list > .idea-card:last-child {
+    border-end-start-radius: calc(var(--radius) - 1px);
+    border-end-end-radius: calc(var(--radius) - 1px);
+}
+.idea-grid--list .idea-card {
+    grid-template-areas: 'glyph content tags stage updated open';
+    row-gap: 6px;
+    transition: background 0.16s ease;
+}
+.idea-grid--list .idea-card:hover,
+.idea-grid--list .idea-card:focus-visible {
+    background: var(--surface-subtle);
+}
+.idea-grid--list .idea-card:focus-visible {
+    position: relative;
+    z-index: 1;
+    outline-offset: -2px;
+}
+.idea-grid--list :is(.idea-card-head, .idea-card-details, .idea-card-footer) {
+    display: contents;
+}
+.idea-grid--list .idea-glyph {
+    grid-area: glyph;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+}
+.idea-grid--list .idea-glyph svg {
+    width: 19px;
+    height: 19px;
+}
+.idea-grid--list .idea-card-content {
+    grid-area: content;
+}
+.idea-grid--list .idea-card h3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: 15px;
+}
+.idea-grid--list .idea-card p {
+    margin-top: 3px;
+    -webkit-line-clamp: 1;
+}
+.idea-grid--list .idea-script-match {
+    margin-top: 4px;
+}
+.idea-grid--list .idea-tags {
+    grid-area: tags;
+    flex-wrap: nowrap;
+    min-width: 0;
+    margin: 0;
+}
+.idea-grid--list .idea-tag {
+    min-width: 0;
+}
+.idea-grid--list .idea-tag-more {
+    flex: none;
+}
+.idea-tags--empty {
+    color: var(--muted);
+    font-size: 12px;
+}
+.idea-grid--list .idea-stage {
+    grid-area: stage;
+    justify-self: start;
+    white-space: nowrap;
+}
+.idea-grid--list time {
+    grid-area: updated;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+.idea-grid--list time svg {
+    display: none;
+}
+.idea-grid--list .idea-open {
+    grid-area: open;
+    justify-content: center;
+    color: var(--muted);
+}
+.idea-grid--list .idea-card:is(:hover, :focus-visible) .idea-open {
+    color: var(--accent-hover);
+}
+@container (max-width: 790px) {
+    .idea-list-header,
+    .idea-grid--list .idea-tags--empty {
+        display: none;
+    }
+    .idea-list-header + .idea-card {
+        border-start-start-radius: calc(var(--radius) - 1px);
+        border-start-end-radius: calc(var(--radius) - 1px);
+    }
+    .idea-grid--list .idea-card {
+        grid-template:
+            'glyph content stage updated open'
+            'glyph tags    stage updated open'
+            / 36px minmax(0, 1fr) max-content 65px 24px;
+        column-gap: 10px;
+    }
+    .idea-grid--list .idea-card:has(.idea-tags--empty) {
+        grid-template-areas: 'glyph content stage updated open';
+    }
+}
+@container (max-width: 500px) {
+    .idea-grid--list .idea-card {
+        grid-template:
+            'glyph content content open'
+            '.     stage   updated open'
+            '.     tags    tags    open'
+            / 32px minmax(0, 1fr) max-content 20px;
+        column-gap: 9px;
+        padding-inline: 12px;
+    }
+    .idea-grid--list .idea-card:has(.idea-tags--empty) {
+        grid-template-areas:
+            'glyph content content open'
+            '.     stage   updated open';
+    }
+    .idea-grid--list .idea-glyph {
+        align-self: start;
+        width: 32px;
+        height: 32px;
+    }
+    .idea-grid--list time {
+        justify-self: end;
+    }
 }
 .idea-skeleton i {
     display: block;
@@ -582,7 +737,13 @@
     width: 74%;
 }
 .idea-grid--list .idea-skeleton {
-    min-height: 80px;
+    grid-template-columns: 36px minmax(0, 350px);
+    row-gap: 7px;
+}
+.idea-grid--list .idea-skeleton i:first-child {
+    grid-row: span 2;
+    width: 36px;
+    height: 36px;
 }
 @keyframes idea-pulse {
     to {
@@ -698,9 +859,6 @@
     }
     .idea-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    .idea-grid--list {
-        grid-template-columns: 1fr;
     }
 }
 @media (max-width: 940px) {
@@ -823,13 +981,6 @@
     }
     .library-toolbar {
         gap: 8px 14px;
-    }
-    .idea-grid--list .idea-card {
-        grid-template-columns: 92px minmax(0, 1fr);
-    }
-    .idea-grid--list .idea-card-footer {
-        grid-column: 2;
-        justify-content: space-between;
     }
     .pagination {
         flex-wrap: wrap;

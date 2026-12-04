@@ -166,7 +166,11 @@ async function created() {
                 >
             </div>
 
-            <div v-if="loading" :class="['idea-grid', 'idea-grid--' + view]" aria-hidden="true">
+            <div
+                v-if="loading"
+                :class="['idea-grid', 'idea-grid--' + view, { 'studio-surface': view === 'list' }]"
+                aria-hidden="true"
+            >
                 <div
                     v-for="index in view === 'grid' ? 3 : 2"
                     :key="index"
@@ -199,11 +203,18 @@ async function created() {
                 >
                 <BaseButton v-else @click="emit('newIdea')">Создать идею</BaseButton>
             </EmptyState>
-            <div v-else :class="['idea-grid', 'idea-grid--' + view]">
+            <div
+                v-else
+                :class="['idea-grid', 'idea-grid--' + view, { 'studio-surface': view === 'list' }]"
+            >
+                <div v-if="view === 'list'" class="idea-list-header" aria-hidden="true">
+                    <span>Идея</span><span>Теги</span><span>Этап</span><span>Обновлено</span>
+                </div>
                 <IdeaCard
                     v-for="idea in data.data"
                     :key="idea.id"
                     :idea="idea"
+                    :layout="view"
                     :to="ideaRoute(idea.id, !profile, idea.matchedScript?.id)"
                 />
             </div>

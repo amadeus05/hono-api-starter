@@ -75,9 +75,13 @@
 }
 .studio-nav {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 4px;
     min-height: 0;
     overflow: auto;
+}
+.studio-nav > .button {
+    white-space: normal;
 }
 .studio-nav-caption {
     margin: 17px 11px 5px;
@@ -87,6 +91,7 @@
 }
 .studio-sidebar-footer {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
     margin-top: auto;
 }
@@ -97,6 +102,8 @@
 }
 .studio-preferences .studio-theme-switch {
     flex: 1;
+    min-width: 0;
+    white-space: normal;
 }
 .studio-account {
     display: flex;
@@ -872,6 +879,15 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
+@media (721px <= width <= 940px) {
+    .studio-sidebar .account-avatar {
+        display: none;
+    }
+    .studio-sidebar .account-name strong {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+}
 @media (max-width: 720px) {
     .studio-shell {
         display: block;
@@ -986,11 +1002,14 @@
         flex-wrap: wrap;
     }
     .pagination-controls {
-        width: 100%;
-        justify-content: space-between;
-        gap: 4px;
+        display: contents;
+    }
+    .pagination .page-size {
+        margin-inline-start: auto;
     }
     .page-buttons {
+        flex-basis: 100%;
+        justify-content: flex-end;
         gap: 3px;
     }
     .page-buttons .button {

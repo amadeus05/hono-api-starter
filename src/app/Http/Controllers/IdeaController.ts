@@ -50,7 +50,7 @@ export class IdeaController extends BaseCrudController<IdeaService> {
     protected readonly resource = IdeaResource;
 
     getService(c: Context<AppEnv>) {
-        return new IdeaService(this.container(c).db, this.userId(c));
+        return new IdeaService(this.container(c), this.userId(c));
     }
 
     protected getPolicy() {

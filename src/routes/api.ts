@@ -6,6 +6,7 @@ import { AuthController } from '../app/Http/Controllers/AuthController';
 import { MediaController } from '../app/Http/Controllers/MediaController';
 import { UserController } from '../app/Http/Controllers/UserController';
 import { TagController } from '../app/Http/Controllers/TagController';
+import { AttachmentController } from '../app/Http/Controllers/AttachmentController';
 import { FieldController } from '../app/Http/Controllers/FieldController';
 import { FieldRenameSchema, FieldWriteSchema } from '../app/Http/Requests/FieldRequests';
 import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
@@ -28,6 +29,8 @@ export function createApiRoutes(config: Config) {
     const media = new MediaController();
     const tags = new TagController();
     const fields = new FieldController();
+    const attachments = new AttachmentController();
+    api.on(['GET', 'HEAD'], '/idea-files/:id', attachments.file);
 
     api.use('/auth/*', bodyLimit({ maxSize: 16 * 1024 }));
     if (config.AUTH_PROVIDERS.includes('password')) {

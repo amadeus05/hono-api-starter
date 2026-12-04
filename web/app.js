@@ -1,6 +1,7 @@
 import { ApiError, demoClient, liveClient, request, stages } from './client.js';
 import { icon } from './icons.js';
 import { createFieldUI } from './fields.js';
+import { mountAttachments } from './attachments.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -18,6 +19,7 @@ let variants = [];
 let editor = null;
 let history = [];
 let historyOpen = false;
+let materialsOpen = false;
 let loadId = 0;
 let searchTimer;
 let toastTimer;
@@ -322,7 +324,14 @@ function details() {
             </div>
         </div>
         ${idea.notes ? `<details class="idea-notes"><summary>Заметки</summary><p>${escape(idea.notes)}</p></details>` : ''}
-        <div class="detail-workspace ${historyOpen && editor ? 'with-history' : ''}">
+        <div class="detail-sections" role="group" aria-label="Разделы идеи">
+            <button type="button" data-action="idea-scripts" aria-pressed="${!materialsOpen}">${icon('pen', 16)} Сценарии</button>
+            <button type="button" data-action="idea-materials" aria-pressed="${materialsOpen}">${icon('attachment', 17)} Материалы</button>
+        </div>
+        ${
+            materialsOpen
+                ? '<div id="materials"></div>'
+                : `<div class="detail-workspace ${historyOpen && editor ? 'with-history' : ''}">
             <section class="variants" aria-label="Варианты сценария">
                 <div class="variant-heading"><h2>Сценарии</h2><button class="icon-button" data-action="new-script" aria-label="Добавить сценарий" title="Добавить сценарий">${icon('plus', 18)}</button></div>
                 ${variants.map((item) => `<button class="variant ${item.id === editor?.id ? 'active' : ''}" data-action="select-script" data-id="${item.id}" aria-pressed="${item.id === editor?.id}">${icon('pen', 17)}<span>${escape(item.label)}</span></button>`).join('')}
@@ -330,7 +339,8 @@ function details() {
             </section>
             ${editor ? scriptEditor() : `<section class="editor-panel">${empty('Как начнётся история?', 'Создай первый вариант сценария и запиши первую сцену.', 'new-script', 'Написать сценарий')}</section>`}
             ${historyOpen && editor ? historyMarkup() : ''}
-        </div>
+        </div>`
+        }
     </div>`;
 }
 
@@ -356,7 +366,18 @@ function render() {
     app.innerHTML = shell();
     const main = document.querySelector('#main');
     main.innerHTML = idea ? details() : library();
-    if (idea) renderSaveStatus();
+    if (idea && materialsOpen) {
+        mountAttachments(main.querySelector('#materials'), {
+            client,
+            ideaId: idea.id,
+            variants,
+            currentVariantId: editor?.id,
+            escape,
+            showDialog,
+            notify,
+            message,
+        });
+    } else if (idea) renderSaveStatus();
     else {
         const picker = main.querySelector('.sort-picker');
         bindPicker(picker, (option) => {
@@ -460,6 +481,7 @@ async function viewLibrary(status = filters.status, clearSearch = false) {
     idea = null;
     editor = null;
     historyOpen = false;
+    materialsOpen = false;
     filters.status = status;
     filters.page = 1;
     if (clearSearch) {
@@ -479,6 +501,7 @@ async function openIdea(id) {
     variants = scripts.data;
     editor = variants.length ? newEditor(variants[0]) : null;
     historyOpen = false;
+    materialsOpen = false;
     render();
     document.querySelector('#main').focus();
 }
@@ -1007,6 +1030,18 @@ const fieldUI = createFieldUI({
 });
 
 const actions = {
+    'idea-scripts': () => {
+        if (!materialsOpen) return;
+        materialsOpen = false;
+        render();
+        document.querySelector('[data-action=idea-scripts]').focus();
+    },
+    'idea-materials': () => {
+        if (materialsOpen) return;
+        materialsOpen = true;
+        render();
+        document.querySelector('[data-action=idea-materials]').focus();
+    },
     'manage-fields': () => fieldUI.catalog(),
     'idea-fields': () =>
         fieldUI.values(idea, (updated) => {

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { IdeaController } from '../app/Http/Controllers/IdeaController';
+import { AttachmentController } from '../app/Http/Controllers/AttachmentController';
 import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
 import {
     CreateIdeaSchema,
@@ -17,11 +18,17 @@ import {
 import { registerApiResource } from '../core/resource';
 import { validate } from '../core/validate';
 import { IdeaFieldsSchema } from '../app/Http/Requests/FieldRequests';
+import {
+    AttachmentParamsSchema,
+    AttachmentUploadSchema,
+    AttachmentUpdateSchema,
+} from '../app/Http/Requests/AttachmentRequests';
 import type { AppEnv } from '../env';
 
 export function createIdeaRoutes() {
     const routes = new Hono<AppEnv>();
     const ideas = new IdeaController();
+    const attachments = new AttachmentController();
     const ideaBody = bodyLimit({ maxSize: 64 * 1024 });
     const scriptBody = bodyLimit({ maxSize: 1024 * 1024 });
     const smallBody = bodyLimit({ maxSize: 8 * 1024 });
@@ -30,6 +37,7 @@ export function createIdeaRoutes() {
     const scripts = '/:id/scripts';
     const variant = '/:id/scripts/:variantId';
     const versions = '/:id/scripts/:variantId/versions';
+    const attachmentParams = validate(AttachmentParamsSchema, 'param');
 
     routes.use('*', jwtAuth);
     registerApiResource(routes, '/', ideas, {
@@ -40,6 +48,16 @@ export function createIdeaRoutes() {
     routes.get(scripts, ideas.listScripts);
     routes.post(scripts, scriptBody, validate(CreateScriptSchema), ideas.createScript);
     routes.put('/:id/tags', smallBody, validate(IdeaTagsSchema), ideas.updateTags);
+    routes.get('/:id/attachments', attachments.list);
+    routes.post('/:id/attachments', validate(AttachmentUploadSchema, 'query'), attachments.upload);
+    routes.patch(
+        '/:id/attachments/:attachmentId',
+        attachmentParams,
+        smallBody,
+        validate(AttachmentUpdateSchema),
+        attachments.update,
+    );
+    routes.delete('/:id/attachments/:attachmentId', attachmentParams, attachments.delete);
     routes.put(
         '/:id/fields',
         bodyLimit({ maxSize: 640 * 1024 }),

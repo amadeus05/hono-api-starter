@@ -1,12 +1,15 @@
 import { and, eq, exists, inArray, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
-import { BaseCrudService, type AnySqliteDatabase } from '../../core/BaseCrudService';
+import { BaseCrudService } from '../../core/BaseCrudService';
+import type { Container } from '../../core/container';
 import { ideas, type Idea } from '../../database/schema/ideas';
 import type { FieldValue } from '../../database/schema/customFields';
 import { ideaTags, tags, type Tag } from '../../database/schema/tags';
 import type { CreateIdeaDto, IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { normalizeTag, tagColumns } from './TagService';
 import { IdeaFieldService } from './IdeaFieldService';
+import { AttachmentService } from './AttachmentService';
+import { MediaService } from './MediaService';
 
 export type IdeaWithDetails = Idea & { tags: Tag[]; fields: Record<number, FieldValue> };
 
@@ -17,14 +20,28 @@ export class IdeaService extends BaseCrudService<
     IdeaWithDetails
 > {
     constructor(
-        db: AnySqliteDatabase,
+        private readonly container: Container,
         private readonly ownerId: number,
     ) {
-        super(db, ideas);
+        super(container.db, ideas);
     }
 
     protected override scope() {
         return eq(ideas.ownerId, this.ownerId);
+    }
+
+    override async delete(idea: Idea) {
+        const attachments = this.container.resolve(AttachmentService);
+        const removed = await this.db.transaction(async (db) => {
+            const files = await attachments.clearForIdeas(db, this.ownerId, idea.id);
+            const [deleted] = await db
+                .delete(ideas)
+                .where(this.whereForId(idea.id))
+                .returning({ id: ideas.id });
+            if (!deleted) throw AppException.resourceNotFound();
+            return files;
+        });
+        await this.container.resolve(MediaService).removeFiles(removed);
     }
 
     override async index(params: Partial<IdeaQuery>) {

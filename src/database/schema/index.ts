@@ -6,3 +6,4 @@ export * from './scheduled_jobs';
 export * from './ideas';
 export * from './tags';
 export * from './customFields';
+export * from './ideaAttachments';

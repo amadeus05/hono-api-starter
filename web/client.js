@@ -14,14 +14,14 @@ export class ApiError extends Error {
     }
 }
 
-export async function request(path, { token, method = 'GET', body } = {}) {
+export async function request(path, { token, method = 'GET', body, file } = {}) {
     const response = await fetch(`/api/v1${path}`, {
         method,
         headers: {
             ...(token && { Authorization: `Bearer ${token}` }),
             ...(body !== undefined && { 'Content-Type': 'application/json' }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: file ?? (body === undefined ? undefined : JSON.stringify(body)),
     });
     if (response.status === 204) return;
     const data = await response.json();
@@ -33,6 +33,7 @@ export function liveClient(token) {
     const get = (path) => request(path, { token });
     const write = (path, method, body) => request(path, { token, method, body });
     const idea = (id) => `/ideas/${id}`;
+    const attachments = (id) => `${idea(id)}/attachments`;
     const scripts = (id) => `${idea(id)}/scripts`;
     const script = (id, sid) => `${scripts(id)}/${sid}`;
     const versions = (id, sid) => `${script(id, sid)}/versions`;
@@ -43,6 +44,20 @@ export function liveClient(token) {
         createIdea: (body) => write('/ideas', 'POST', body),
         updateIdea: (id, body) => write(idea(id), 'PATCH', body),
         deleteIdea: (id) => write(idea(id), 'DELETE'),
+        attachments: (id) => get(attachments(id)),
+        uploadAttachment: (id, file, variantId) =>
+            request(
+                `${attachments(id)}?${new URLSearchParams({ name: file.name, ...(variantId && { variantId }) })}`,
+                {
+                    token,
+                    method: 'POST',
+                    file,
+                },
+            ),
+        updateAttachment: (id, attachmentId, body) =>
+            write(`${attachments(id)}/${attachmentId}`, 'PATCH', body),
+        deleteAttachment: (id, attachmentId) =>
+            write(`${attachments(id)}/${attachmentId}`, 'DELETE'),
         tags: () => get('/tags'),
         createTag: (body) => write('/tags', 'POST', body),
         updateTag: (id, body) => write(`/tags/${id}`, 'PATCH', body),
@@ -136,6 +151,11 @@ export function demoClient() {
         [1, { 1: 90, 2: 'Маша' }],
         [2, { 1: 120 }],
     ]);
+    const attachments = [];
+    function removeAttachment(item) {
+        URL.revokeObjectURL(item.url);
+        attachments.splice(attachments.indexOf(item), 1);
+    }
     const presentIdea = (idea) => ({
         ...idea,
         fields: { ...fieldValues.get(idea.id) },
@@ -274,6 +294,72 @@ export function demoClient() {
             ideas.splice(ideas.indexOf(find(ideas, id)), 1);
             assignments.delete(id);
             fieldValues.delete(id);
+            attachments.filter((item) => item.ideaId === id).forEach(removeAttachment);
+        },
+        async attachments(ideaId) {
+            return { data: attachments.filter((item) => item.ideaId === ideaId) };
+        },
+        async uploadAttachment(ideaId, file, variantId) {
+            const types = {
+                png: 'image/png',
+                jpg: 'image/jpeg',
+                jpeg: 'image/jpeg',
+                webp: 'image/webp',
+                gif: 'image/gif',
+                svg: 'image/svg+xml',
+                mp3: 'audio/mpeg',
+                mp4: 'video/mp4',
+                webm: 'video/webm',
+            };
+            const extension = file.name.split('.').pop()?.toLowerCase();
+            if (!Object.hasOwn(types, extension))
+                throw new ApiError(415, { code: 'ATTACHMENT_FORMAT' });
+            const mimeType = types[extension];
+            const maxMiB =
+                extension === 'svg'
+                    ? 2
+                    : extension === 'mp3'
+                      ? 40
+                      : mimeType.startsWith('video/')
+                        ? 128
+                        : 10;
+            if (!file.size || file.size > maxMiB * 1024 * 1024) {
+                throw new ApiError(413, { code: 'ATTACHMENT_TOO_LARGE', params: { maxMiB } });
+            }
+            const url = URL.createObjectURL(new Blob([file], { type: mimeType }));
+            const item = {
+                id: nextId++,
+                ideaId,
+                variantId: variantId ?? null,
+                name: file.name,
+                size: file.size,
+                mimeType,
+                url,
+                downloadUrl: url,
+                note: '',
+                createdAt: now(),
+            };
+            attachments.unshift(item);
+            return { ...item };
+        },
+        async updateAttachment(ideaId, id, body) {
+            return {
+                ...Object.assign(
+                    find(
+                        attachments.filter((item) => item.ideaId === ideaId),
+                        id,
+                    ),
+                    body,
+                ),
+            };
+        },
+        async deleteAttachment(ideaId, id) {
+            removeAttachment(
+                find(
+                    attachments.filter((item) => item.ideaId === ideaId),
+                    id,
+                ),
+            );
         },
         async tags() {
             return {

@@ -7,6 +7,7 @@ import { MediaLoader } from '../Loaders/MediaLoader';
 import type { Media } from '../../database/schema/media';
 import { users, type NewUser, type User } from '../../database/schema/users';
 import { MediaService } from './MediaService';
+import { AttachmentService } from './AttachmentService';
 import type { UpdateUserDto } from '../Http/Requests/UserRequests';
 
 export type UserWithDetails = User & { avatar?: Media | null };
@@ -77,13 +78,15 @@ export class UserService extends BaseCrudService<typeof users, User, NewUser, Us
 
     override async delete(entity: User): Promise<void> {
         const media = this.container.resolve(MediaService);
+        const attachments = this.container.resolve(AttachmentService);
         const removed = await this.db.transaction(async (db) => {
+            const ideaFiles = await attachments.clearForIdeas(db, entity.id);
             const [deleted] = await db
                 .delete(users)
                 .where(this.whereForId(entity.id))
                 .returning({ id: users.id });
             if (!deleted) throw AppException.resourceNotFound();
-            return media.clearModel(db, 'users', deleted.id);
+            return [...ideaFiles, ...(await media.clearModel(db, 'users', deleted.id))];
         });
         await media.removeFiles(removed);
     }

@@ -6,7 +6,7 @@ import {
     text,
     uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
-import { ideas } from './ideas';
+import { ideas, scriptVariants } from './ideas';
 import { ideaAttachments } from './ideaAttachments';
 import { users } from './users';
 
@@ -57,6 +57,22 @@ export const attachmentTags = sqliteTable(
     (table) => ({
         key: primaryKey({ columns: [table.attachmentId, table.tagId] }),
         byTag: index('attachment_tags_tag_idx').on(table.tagId, table.attachmentId),
+    }),
+);
+
+export const scriptTags = sqliteTable(
+    'script_tags',
+    {
+        variantId: integer('variant_id')
+            .notNull()
+            .references(() => scriptVariants.id, { onDelete: 'cascade' }),
+        tagId: integer('tag_id')
+            .notNull()
+            .references(() => tags.id, { onDelete: 'cascade' }),
+    },
+    (table) => ({
+        key: primaryKey({ columns: [table.variantId, table.tagId] }),
+        byTag: index('script_tags_tag_idx').on(table.tagId),
     }),
 );
 

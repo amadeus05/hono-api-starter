@@ -9,6 +9,31 @@ beforeEach(async () => {
     test = await testApp();
 });
 
+it('assigns owned tags to a script without changing its draft revision', async () => {
+    const owner = await register('ScriptOwner');
+    const other = await register('ScriptOther');
+    const id = await createIdea(owner, 'Script tags');
+    const collection = '/ideas/' + id + '/scripts';
+    const script = await (await request(collection, owner, 'POST', { label: 'First' })).json();
+    const sibling = await (await request(collection, owner, 'POST', { label: 'Second' })).json();
+    const tag = await (await request('/tags', owner, 'POST', { name: 'Voice' })).json();
+    const foreign = await (await request('/tags', other, 'POST', { name: 'Private' })).json();
+    const path = collection + '/' + script.id;
+    expect((await request(path + '/tags', other, 'PUT', { tagIds: [tag.id] })).status).toBe(404);
+    const saved = await request(path + '/tags', owner, 'PUT', { tagIds: [tag.id, tag.id] });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ data: [tag] });
+    expect((await request(path + '/tags', owner, 'PUT', { tagIds: [foreign.id] })).status).toBe(
+        404,
+    );
+    expect(await (await request(path, owner)).json()).toMatchObject({ revision: 0, tags: [tag] });
+    expect(await (await request(collection + '/' + sibling.id, owner)).json()).toMatchObject({
+        tags: [],
+    });
+    expect((await request('/tags/' + tag.id, owner, 'DELETE')).status).toBe(204);
+    expect(await (await request(path, owner)).json()).toMatchObject({ tags: [] });
+});
+
 afterEach(() => test?.close());
 
 function request(path: string, token?: string, method = 'GET', payload?: unknown) {

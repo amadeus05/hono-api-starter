@@ -85,6 +85,13 @@
       "when": 1796404514708,
       "tag": "0011_idea_title_variants",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1796408198929,
+      "tag": "0012_script_tags",
+      "breakpoints": true
     }
   ]
 }

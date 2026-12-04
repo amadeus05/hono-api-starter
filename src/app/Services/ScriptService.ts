@@ -3,6 +3,8 @@ import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { scriptVariants, scriptVersions, type ScriptVariant } from '../../database/schema/ideas';
+import { scriptTags, tags } from '../../database/schema/tags';
+import { TagService, tagColumns } from './TagService';
 import type {
     CreateScriptDto,
     SaveVersionDto,
@@ -28,8 +30,31 @@ export class ScriptService {
         return created;
     }
 
-    show(ideaId: number, variantId: number) {
-        return this.findVariant(this.container.db, ideaId, variantId);
+    async show(ideaId: number, variantId: number, ownerId: number) {
+        const db = this.container.db;
+        const script = await this.findVariant(db, ideaId, variantId);
+        return { ...script, tags: await this.listTags(db, variantId, ownerId) };
+    }
+
+    private listTags(db: AnySqliteDatabase, variantId: number, ownerId: number) {
+        return db
+            .select(tagColumns)
+            .from(scriptTags)
+            .innerJoin(tags, and(eq(tags.id, scriptTags.tagId), eq(tags.ownerId, ownerId)))
+            .where(eq(scriptTags.variantId, variantId))
+            .orderBy(tags.normalizedName);
+    }
+
+    setTags(ideaId: number, variantId: number, ownerId: number, tagIds: number[]) {
+        const unique = [...new Set(tagIds)];
+        return this.container.db.transaction(async (db) => {
+            await this.findVariant(db, ideaId, variantId);
+            await new TagService(db, ownerId).requireOwned(unique);
+            await db.delete(scriptTags).where(eq(scriptTags.variantId, variantId));
+            if (unique.length)
+                await db.insert(scriptTags).values(unique.map((tagId) => ({ variantId, tagId })));
+            return this.listTags(db, variantId, ownerId);
+        });
     }
 
     async update(ideaId: number, variantId: number, { revision, ...changes }: UpdateScriptDto) {

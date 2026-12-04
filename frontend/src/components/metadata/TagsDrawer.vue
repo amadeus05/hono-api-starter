@@ -231,7 +231,9 @@ async function apply() {
         <ConfirmDialog
             v-model="deleteOpen"
             title="Удалить тег?"
-            :description="'Тег «' + pendingDelete?.name + '» исчезнет из всех идей и материалов.'"
+            :description="
+                'Тег «' + pendingDelete?.name + '» исчезнет из всех идей, сценариев и материалов.'
+            "
             confirm-label="Удалить тег"
             failure-message="Не удалось удалить тег."
             :action="deleteTag"

@@ -1,6 +1,7 @@
 import { demoStudio } from './ideasApi';
 import { studioHttp } from '../composables/useSession';
 import type { Script, ScriptSnapshot, ScriptVersion } from '../models/Script.model';
+import type { Tag } from '../models/Idea.model';
 
 export function createScriptsApi(ideaId: number, demo: boolean) {
     const collection = '/ideas/' + ideaId + '/scripts';
@@ -12,6 +13,11 @@ export function createScriptsApi(ideaId: number, demo: boolean) {
         },
         show(id: number, signal?: AbortSignal): Promise<Script> {
             return demo ? demoStudio.script(ideaId, id) : studioHttp.json(item(id), { signal });
+        },
+        setTags(id: number, tagIds: number[]): Promise<{ data: Tag[] }> {
+            return demo
+                ? demoStudio.setScriptTags(ideaId, id, tagIds)
+                : studioHttp.json(item(id) + '/tags', { method: 'PUT', json: { tagIds } });
         },
         create(json: { label: string; draftText?: string }): Promise<Script> {
             return demo

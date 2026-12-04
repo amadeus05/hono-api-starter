@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, shallowRef } from 'vue';
-import { Check, Save, TriangleAlert } from '@lucide/vue';
+import { Check, Save, Tag as TagIcon, TriangleAlert } from '@lucide/vue';
 import type { ScriptsApi } from '../../api/scriptsApi';
+import type { MetadataApi } from '../../api/metadataApi';
+import { replaceAssignedTag, type Tag } from '../../models/Idea.model';
 import type { Script, ScriptSnapshot } from '../../models/Script.model';
 import { useScriptDraft } from '../../composables/useScriptDraft';
 import { toast } from '../../composables/useToast';
@@ -10,8 +12,26 @@ import BaseButton from '../ui/BaseButton.vue';
 import BaseTextControl from '../ui/BaseTextControl.vue';
 import ScriptHistory from './ScriptHistory.vue';
 import ScriptLabelDialog from './ScriptLabelDialog.vue';
+import TagsDrawer from '../metadata/TagsDrawer.vue';
 
-const props = defineProps<{ script: Script; api: ScriptsApi; recoveryKey?: string }>();
+const props = defineProps<{
+    script: Script;
+    api: ScriptsApi;
+    metadata: MetadataApi;
+    recoveryKey?: string;
+}>();
+const emit = defineEmits<{ tagChanged: [id: number, tag?: Tag] }>();
+const tagsOpen = ref(false);
+const assignedTags = ref(props.script.tags ?? []);
+
+async function applyTags(ids: number[]) {
+    assignedTags.value = (await props.api.setTags(props.script.id, ids)).data;
+}
+
+function updateTag(id: number, tag?: Tag) {
+    assignedTags.value = replaceAssignedTag(assignedTags.value, id, tag);
+}
+
 const history = defineModel<boolean>('history', { required: true });
 const { text, revision, dirty, saving, conflict, error, edit, flush, handleError, useServer } =
     useScriptDraft(props.script, props.api, props.recoveryKey);
@@ -36,8 +56,14 @@ onMounted(() => {
     const fit = () => {
         if (!field.getClientRects().length) return;
         const top = field.getBoundingClientRect().top + window.scrollY;
-        const bottom = footer.offsetHeight + panel.clientTop + parseFloat(getComputedStyle(page).paddingBottom);
-        panel.style.setProperty('--script-field-height', Math.floor(document.documentElement.clientHeight - top - bottom) + 'px');
+        const bottom =
+            footer.offsetHeight +
+            panel.clientTop +
+            parseFloat(getComputedStyle(page).paddingBottom);
+        panel.style.setProperty(
+            '--script-field-height',
+            Math.floor(document.documentElement.clientHeight - top - bottom) + 'px',
+        );
     };
     sizeObserver = new ResizeObserver(fit);
     for (const element of [...page.children, panel, footer]) sizeObserver.observe(element);
@@ -150,7 +176,7 @@ function saveShortcut(event: KeyboardEvent) {
     }
 }
 
-defineExpose({ prepareToLeave, currentText: () => text.value });
+defineExpose({ prepareToLeave, updateTag, currentText: () => text.value });
 </script>
 
 <template>
@@ -175,6 +201,24 @@ defineExpose({ prepareToLeave, currentText: () => text.value });
                 </p>
             </div>
             <div class="script-editor-actions">
+                <TagsDrawer
+                    v-model="tagsOpen"
+                    title="Теги сценария"
+                    :assigned="assignedTags"
+                    :api="metadata"
+                    :apply="applyTags"
+                    @tag-changed="(id, tag) => emit('tagChanged', id, tag)"
+                >
+                    <template #trigger>
+                        <BaseButton variant="secondary">
+                            <template #leading><TagIcon /></template>Теги<span
+                                v-if="assignedTags.length"
+                            >
+                                · {{ assignedTags.length }}</span
+                            >
+                        </BaseButton>
+                    </template>
+                </TagsDrawer>
                 <ScriptHistory
                     v-model="history"
                     :script-id="script.id"

@@ -100,6 +100,13 @@ export function createIdeaRoutes() {
         ideas.updateFields,
     );
     routes.get(variant, variantParams, ideas.showScript);
+    routes.put(
+        variant + '/tags',
+        variantParams,
+        smallBody,
+        validate(IdeaTagsSchema),
+        ideas.updateScriptTags,
+    );
     routes.patch(
         variant,
         variantParams,

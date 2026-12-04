@@ -1,3 +1,5 @@
+import type { Tag } from './Idea.model';
+
 export interface Script {
     id: number;
     ideaId: number;
@@ -5,6 +7,7 @@ export interface Script {
     draftText: string;
     revision: number;
     updatedAt?: string;
+    tags?: Tag[];
 }
 
 export interface ScriptVersion {

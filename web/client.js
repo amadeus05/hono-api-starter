@@ -316,6 +316,11 @@ export function demoClient() {
             scripts.filter((item) => item.ideaId === id),
             sid,
         );
+    const scriptAssignments = new Map();
+    const assignedScriptTags = (id) =>
+        tags
+            .filter((tag) => scriptAssignments.get(id)?.includes(tag.id))
+            .map((tag) => ({ ...tag }));
     const version = (sid, vid) =>
         find(
             versions.filter((item) => item.variantId === sid),
@@ -619,7 +624,13 @@ export function demoClient() {
             return { ...item };
         },
         async script(id, sid) {
-            return { ...script(id, sid) };
+            return { ...script(id, sid), tags: assignedScriptTags(sid) };
+        },
+        async setScriptTags(id, sid, tagIds) {
+            script(id, sid);
+            tagIds.forEach((tagId) => find(tags, tagId));
+            scriptAssignments.set(sid, [...new Set(tagIds)]);
+            return { data: assignedScriptTags(sid) };
         },
         async save(id, sid, { revision, ...changes }) {
             const item = script(id, sid);

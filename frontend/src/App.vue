@@ -1,0 +1,78 @@
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref, watch } from 'vue';
+import { RouterView } from 'vue-router';
+import { TriangleAlert } from '@lucide/vue';
+import AppShell from './components/AppShell.vue';
+import BaseButton from './components/ui/BaseButton.vue';
+import EmptyState from './components/ui/EmptyState.vue';
+import ToastHost from './components/ui/ToastHost.vue';
+import { usePageLoader } from './composables/usePageLoader';
+import { useSession } from './composables/useSession';
+
+const { visible } = usePageLoader();
+const { profile, checking, failure, checkSession } = useSession();
+const auth = ref(false);
+const create = ref(false);
+const createAfterAuth = ref(false);
+
+function newIdea() {
+    if (checking.value || failure.value) return;
+    if (profile.value) create.value = true;
+    else {
+        createAfterAuth.value = true;
+        auth.value = true;
+    }
+}
+
+watch(profile, (user) => {
+    if (!user) create.value = false;
+    else if (createAfterAuth.value) create.value = true;
+    createAfterAuth.value = false;
+});
+watch(auth, (open) => {
+    if (!open) createAfterAuth.value = false;
+});
+
+function restoreSession(event: PageTransitionEvent) {
+    if (event.persisted) void checkSession();
+}
+
+onMounted(() => {
+    void checkSession();
+    window.addEventListener('pageshow', restoreSession);
+});
+onUnmounted(() => window.removeEventListener('pageshow', restoreSession));
+</script>
+
+<template>
+    <AppShell v-model:auth="auth" @new-idea="newIdea">
+        <div v-if="checking" class="studio-page studio-session-status">Открываем студию…</div>
+        <div v-else-if="failure" class="studio-page">
+            <section class="studio-surface">
+                <EmptyState title="Личная студия не загрузилась" :description="failure">
+                    <template #icon><TriangleAlert :size="22" /></template>
+                    <BaseButton variant="secondary" @click="checkSession"
+                        >Попробовать снова</BaseButton
+                    >
+                </EmptyState>
+            </section>
+        </div>
+        <RouterView v-else v-slot="{ Component }">
+            <component
+                :is="Component"
+                :key="profile?.id ?? 'demo'"
+                v-model:create="create"
+                @new-idea="newIdea"
+            />
+        </RouterView>
+    </AppShell>
+
+    <div class="page-loading" role="status">
+        <Transition name="fade">
+            <span v-if="visible" class="page-loading-bar"
+                ><span class="sr-only">Загрузка страницы</span></span
+            >
+        </Transition>
+    </div>
+    <ToastHost />
+</template>

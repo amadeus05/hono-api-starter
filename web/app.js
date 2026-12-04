@@ -509,6 +509,15 @@ function readIdeaLocation() {
     };
 }
 
+async function backToLibrary() {
+    const destination = new URL(window.location.href).searchParams.get('returnTo');
+    if (idea && (destination === '/studio/' || destination?.startsWith('/studio/?'))) {
+        if (await readyToLeave()) window.location.assign(destination);
+        return;
+    }
+    await viewLibrary('', true);
+}
+
 function saveIdeaLocation(method = 'replaceState') {
     const url = new URL(window.location.href);
     for (const key of ['idea', 'script', 'view', 'versions', 'demo']) url.searchParams.delete(key);
@@ -1181,7 +1190,7 @@ const actions = {
     'manage-tags': () => manageTags(),
     'assign-tags': () => editIdeaMetadata(() => manageTags(idea)),
     'filter-tags': filterTags,
-    library: () => viewLibrary('', true),
+    library: backToLibrary,
     filter: (control) => viewLibrary(control.dataset.status),
     clear: () => viewLibrary('', true),
     view: (control) => {

@@ -21,6 +21,14 @@ app.get(
     '/workspace/*',
     serveStatic({ root: web, rewriteRequestPath: (path) => path.replace(/^\/workspace/, '') }),
 );
+const studio = fileURLToPath(new URL('../frontend/dist/', import.meta.url));
+app.get('/studio', (c) => c.redirect('/studio/' + new URL(c.req.url).search));
+app.get(
+    '/studio/assets/*',
+    serveStatic({ root: studio, rewriteRequestPath: (path) => path.replace(/^\/studio/, '') }),
+    (c) => c.notFound(),
+);
+app.get('/studio/*', serveStatic({ path: './index.html', root: studio }));
 
 const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, (info) => {
     console.info(`Starter listening on http://${config.HOST}:${info.port}`);

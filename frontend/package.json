@@ -1,0 +1,30 @@
+{
+    "name": "what-if-studio",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": "^20.19.0 || >=22.12.0"
+    },
+    "scripts": {
+        "dev": "vite",
+        "typecheck": "vue-tsc --noEmit",
+        "build": "npm run typecheck && vite build",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "@fontsource-variable/manrope": "^5.3.0",
+        "@lucide/vue": "1.87.0",
+        "reka-ui": "^2.12.0",
+        "vue": "^3.5.47",
+        "vue-router": "^4.6.5",
+        "zod": "^4.6.7"
+    },
+    "devDependencies": {
+        "@types/node": "^20.19.0",
+        "@vitejs/plugin-vue": "^6.0.7",
+        "typescript": "~5.9.3",
+        "vite": "^7.3.8",
+        "vue-tsc": "^3.3.14"
+    }
+}

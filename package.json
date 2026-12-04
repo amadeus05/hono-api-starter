@@ -8,6 +8,8 @@
     },
     "scripts": {
         "dev": "node --env-file-if-exists=.env --watch --import tsx src/server.node.ts",
+        "frontend:build": "npm --prefix frontend run build",
+        "frontend:dev": "npm --prefix frontend run dev --",
         "db:migrate": "node --env-file-if-exists=.env --import tsx src/database/migrate.ts",
         "db:generate": "drizzle-kit generate",
         "rbac:grant-admin": "node --env-file-if-exists=.env --import tsx src/database/grantAdmin.ts",

@@ -86,8 +86,11 @@ export class UserService extends BaseCrudService<typeof users, User, NewUser, Us
                 .where(this.whereForId(entity.id))
                 .returning({ id: users.id });
             if (!deleted) throw AppException.resourceNotFound();
-            return [...ideaFiles, ...(await media.clearModel(db, 'users', deleted.id))];
+            return { ideaFiles, userFiles: await media.clearModel(db, 'users', deleted.id) };
         });
-        await media.removeFiles(removed);
+        await Promise.all([
+            attachments.removeFiles(removed.ideaFiles),
+            media.removeFiles(removed.userFiles),
+        ]);
     }
 }

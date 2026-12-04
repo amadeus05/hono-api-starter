@@ -8,7 +8,10 @@ import { ideas, scriptVariants } from '../../database/schema/ideas';
 import { media } from '../../database/schema/media';
 import { attachmentTags, tags, type Tag } from '../../database/schema/tags';
 import type { FieldValue } from '../../database/schema/customFields';
-import { MediaStorage } from '../../infrastructure/storage/MediaStorage';
+import {
+    AttachmentStorage,
+    type StoredAttachment,
+} from '../../infrastructure/storage/AttachmentStorage';
 import {
     attachmentTooLarge,
     formatFor,
@@ -16,21 +19,20 @@ import {
 } from '../../infrastructure/storage/attachmentFormats';
 import type { AttachmentUpdate, AttachmentUpload } from '../Http/Requests/AttachmentRequests';
 import type { IdeaFieldChanges } from '../Http/Requests/FieldRequests';
-import { MediaService } from './MediaService';
 import { FieldValueService } from './FieldValueService';
 import { tagColumns, TagService } from './TagService';
 
 const ticketIssuer = 'what-if-attachment';
+const fileColumns = { fileName: media.fileName, disk: media.disk, mimeType: media.mimeType };
 const columns = {
+    ...fileColumns,
     id: ideaAttachments.id,
     ideaId: ideaAttachments.ideaId,
     variantId: ideaAttachments.variantId,
     note: ideaAttachments.note,
     name: media.name,
-    mimeType: media.mimeType,
     size: media.size,
     createdAt: media.createdAt,
-    fileName: media.fileName,
     mediaId: media.id,
     ownerId: ideas.ownerId,
 };
@@ -43,7 +45,7 @@ export class AttachmentService {
         return this.container.db;
     }
     private get storage() {
-        return this.container.resolve(MediaStorage);
+        return this.container.resolve(AttachmentStorage);
     }
 
     async list(ownerId: number, ideaId: number) {
@@ -66,18 +68,18 @@ export class AttachmentService {
         if (!request.body) throw AppException.badRequest('A file is required');
         await this.assertTarget(this.db, ownerId, ideaId, variantId);
         const fileName = crypto.randomUUID();
+        const file = { disk: this.container.config.MEDIA_STORAGE, fileName, mimeType: format.mime };
         const input = readAttachment(request.body, format);
         let item: Attachment;
         try {
-            await this.storage.writeStream(fileName, input.chunks);
+            await this.storage.write(file, input.chunks);
             item = await this.db.transaction(async (db) => {
                 await this.assertTarget(db, ownerId, ideaId, variantId);
                 const [stored] = await db
                     .insert(media)
                     .values({
-                        fileName,
+                        ...file,
                         name,
-                        mimeType: format.mime,
                         size: input.size(),
                         modelType: 'ideas',
                         modelId: ideaId,
@@ -95,7 +97,7 @@ export class AttachmentService {
                 return this.find(db, ownerId, attachment.id, ideaId);
             });
         } catch (error) {
-            await this.container.resolve(MediaService).removeFiles([fileName]);
+            await this.removeFiles([file]);
             throw error;
         }
         return this.present(item);
@@ -168,12 +170,16 @@ export class AttachmentService {
         const removed = await this.db.transaction(async (db) => {
             const item = await this.find(db, ownerId, id, ideaId);
             await db.delete(media).where(eq(media.id, item.mediaId));
-            return item.fileName;
+            return item;
         });
-        await this.container.resolve(MediaService).removeFiles([removed]);
+        await this.removeFiles([removed]);
     }
 
-    async clearForIdeas(db: AnySqliteDatabase, ownerId: number, ideaId?: number) {
+    async clearForIdeas(
+        db: AnySqliteDatabase,
+        ownerId: number,
+        ideaId?: number,
+    ): Promise<StoredAttachment[]> {
         const ids = db
             .select({ id: ideaAttachments.mediaId })
             .from(ideaAttachments)
@@ -184,11 +190,11 @@ export class AttachmentService {
                     ideaId === undefined ? undefined : eq(ideas.id, ideaId),
                 ),
             );
-        const removed = await db
-            .delete(media)
-            .where(inArray(media.id, ids))
-            .returning({ fileName: media.fileName });
-        return removed.map(({ fileName }: { fileName: string }) => fileName);
+        return db.delete(media).where(inArray(media.id, ids)).returning(fileColumns);
+    }
+
+    removeFiles(files: StoredAttachment[]) {
+        return this.storage.removeFiles(files);
     }
 
     async serve(id: number, ticket: string | undefined, request: Request, download: boolean) {
@@ -236,15 +242,7 @@ export class AttachmentService {
         }
         if (range) headers.set('Content-Range', `bytes ${range.start}-${range.end}/${item.size}`);
         headers.set('Content-Length', String(range ? range.end - range.start + 1 : item.size));
-        const stream =
-            request.method === 'HEAD'
-                ? null
-                : await this.storage
-                      .openReadStream(item.fileName, range)
-                      .catch((error: NodeJS.ErrnoException) => {
-                          if (error.code === 'ENOENT') throw AppException.resourceNotFound();
-                          throw error;
-                      });
+        const stream = request.method === 'HEAD' ? null : await this.storage.open(item, range);
         return new Response(stream, {
             status: range ? 206 : 200,
             headers,
@@ -296,7 +294,7 @@ export class AttachmentService {
     }
 
     private async present(
-        { id, ownerId, fileName: _fileName, mediaId: _mediaId, ...item }: Attachment,
+        { id, ownerId, fileName: _fileName, mediaId: _mediaId, disk: _disk, ...item }: Attachment,
         tags: Tag[] = [],
         fields: Record<number, FieldValue> = {},
     ) {

@@ -10,7 +10,6 @@ import type { CreateIdeaDto, IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { normalizeTag, tagColumns, TagService } from './TagService';
 import { FieldValueService } from './FieldValueService';
 import { AttachmentService } from './AttachmentService';
-import { MediaService } from './MediaService';
 
 export type IdeaWithDetails = Idea & { tags: Tag[]; fields: Record<number, FieldValue> };
 
@@ -42,7 +41,7 @@ export class IdeaService extends BaseCrudService<
             if (!deleted) throw AppException.resourceNotFound();
             return files;
         });
-        await this.container.resolve(MediaService).removeFiles(removed);
+        await attachments.removeFiles(removed);
     }
 
     override async index(params: Partial<IdeaQuery>) {

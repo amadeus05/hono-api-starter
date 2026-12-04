@@ -41,7 +41,7 @@ export function mountAttachments(
     root.innerHTML = `<section class="materials-panel" aria-labelledby="materials-title">
         <div class="materials-heading">
             <div><h2 id="materials-title">Материалы</h2><span id="materials-count" class="count" hidden></span></div>
-            <button class="button primary" type="button" data-action="pick-files">${icon('plus', 18)} Добавить файлы</button>
+            <button class="button primary" type="button" data-action="pick-files">${icon('plus', 18)}<span class="control-label">Добавить файлы</span></button>
         </div>
         <input class="visually-hidden" type="file" accept="${extensions}" multiple tabindex="-1" aria-label="Выбрать файлы" />
         <button class="materials-drop" type="button" data-action="pick-files">
@@ -88,8 +88,8 @@ export function mountAttachments(
                 <div class="material-metadata">
                     ${item.tags?.length ? `<div class="tag-chips">${item.tags.map(tagChip).join('')}</div>` : ''}
                     <div class="material-metadata-actions">
-                        <button type="button" class="button secondary" data-action="attachment-tags">${icon('tag', 15)} Теги</button>
-                        <button type="button" class="button secondary" data-action="attachment-fields">${icon('layers', 15)} Поля${Object.keys(item.fields || {}).length ? ` <span class="count">${Object.keys(item.fields).length}</span>` : ''}</button>
+                        <button type="button" class="button secondary" data-action="attachment-tags">${icon('tag', 15)}<span class="control-label">Теги</span></button>
+                        <button type="button" class="button secondary" data-action="attachment-fields">${icon('layers', 15)}<span class="control-label">Поля</span>${Object.keys(item.fields || {}).length ? ` <span class="count">${Object.keys(item.fields).length}</span>` : ''}</button>
                     </div>
                 </div>
             </article>`;

@@ -169,6 +169,18 @@ p {
     font-weight: 800;
     margin-top: 6px;
 }
+:where(button, .icon-button, .field-repeat-kind summary) {
+    line-height: 1.35;
+}
+
+/* Center the visible letters on the same axis as the adjacent icons. */
+.control-label,
+:where(.nav-link, .variant, .stage-trigger, .stage-option, .tag-filter-choice) > span:not(:empty),
+#sort-value,
+[data-kind-label] {
+    text-box: trim-both cap alphabetic;
+}
+
 .button {
     display: inline-flex;
     align-items: center;
@@ -378,6 +390,9 @@ p {
     background: none;
     color: var(--ink);
     font-size: 0.875rem;
+    min-height: 34px;
+    padding-block: 0;
+    line-height: 20px;
 }
 .search-field input:focus-visible {
     outline: none;
@@ -589,6 +604,9 @@ h1 {
     margin-bottom: 17px;
 }
 .tabs button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
@@ -692,7 +710,7 @@ h1 {
     white-space: nowrap;
     flex: none;
 }
-.stage > span {
+.stage > span:first-child {
     width: 6px;
     height: 6px;
     border-radius: 50%;
@@ -979,8 +997,6 @@ h1 {
 }
 .field-repeat-value > input {
     min-height: 38px;
-    padding-block: 0 4px;
-    line-height: 20px;
     background: white;
 }
 .property-row {
@@ -2024,8 +2040,10 @@ dialog::backdrop {
 }
 .field > input:not([type='radio'], [type='checkbox'], [type='hidden']) {
     min-height: 43px;
-    padding-block: 0 4px;
-    line-height: 1.25;
+}
+.field input:not([type='radio'], [type='checkbox'], [type='hidden']) {
+    padding-block: 0;
+    line-height: 20px;
 }
 .checkbox {
     display: flex;

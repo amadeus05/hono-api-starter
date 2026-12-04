@@ -71,9 +71,9 @@ const escape = (value = '') =>
             })[char],
     );
 const button = (action, label, glyph, extra = '') =>
-    `<button type="button" class="button ${extra}" data-action="${action}">${glyph ? icon(glyph, 18) : ''}${label}</button>`;
+    `<button type="button" class="button ${extra}" data-action="${action}">${glyph ? icon(glyph, 18) : ''}<span class="control-label">${label}</span></button>`;
 const stage = (status) =>
-    `<span class="stage stage-${status}"><span></span>${stages[status]}</span>`;
+    `<span class="stage stage-${status}"><span></span><span class="control-label">${stages[status]}</span></span>`;
 const formatDate = (value) => date.format(new Date(value)).replace('.', '');
 
 function message(error) {
@@ -186,7 +186,7 @@ function library() {
                 </div>
             </div>
             <div class="tabs" aria-label="Фильтр по этапу">
-                ${navigation.map(([key, name]) => `<button type="button" data-action="filter" data-status="${key}" aria-pressed="${filters.status === key}">${name}</button>`).join('')}
+                ${navigation.map(([key, name]) => `<button type="button" data-action="filter" data-status="${key}" aria-pressed="${filters.status === key}"><span class="control-label">${name}</span></button>`).join('')}
             </div>
             <div id="ideas" aria-busy="true"><div class="loading">Загружаем идеи…</div></div>
         </section>
@@ -325,8 +325,8 @@ function details() {
         </div>
         ${idea.notes ? `<details class="idea-notes"><summary>Заметки</summary><p>${escape(idea.notes)}</p></details>` : ''}
         <div class="detail-sections" role="group" aria-label="Разделы идеи">
-            <button type="button" data-action="idea-scripts" aria-pressed="${!materialsOpen}">${icon('pen', 16)} Сценарии</button>
-            <button type="button" data-action="idea-materials" aria-pressed="${materialsOpen}">${icon('attachment', 17)} Материалы</button>
+            <button type="button" data-action="idea-scripts" aria-pressed="${!materialsOpen}">${icon('pen', 16)}<span class="control-label">Сценарии</span></button>
+            <button type="button" data-action="idea-materials" aria-pressed="${materialsOpen}">${icon('attachment', 17)}<span class="control-label">Материалы</span></button>
         </div>
         ${
             materialsOpen
@@ -555,7 +555,7 @@ function showDialog(
         <div class="dialog-body">${body}<p class="form-error" role="alert" hidden></p></div>
         <footer class="dialog-footer">${footer}<span class="spacer"></span>
         ${button('close-dialog', submit ? 'Отмена' : 'Закрыть', '', 'secondary')}
-        ${submit ? `<button class="button primary" type="submit">${submitLabel}</button>` : ''}</footer>
+        ${submit ? `<button class="button primary" type="submit"><span class="control-label">${submitLabel}</span></button>` : ''}</footer>
     </form>`;
     const form = dialog.querySelector('form');
     form.addEventListener('submit', async (event) => {

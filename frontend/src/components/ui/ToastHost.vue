@@ -9,9 +9,13 @@ import {
     ToastViewport,
 } from 'reka-ui';
 import { useToast } from '../../composables/useToast';
+import { errorLanguage, translateError } from '../../format/apiErrors';
+import type { ErrorText } from '../../api/http';
 
 const { entries, dismiss } = useToast();
 const icons = { success: Check, warning: TriangleAlert, error: CircleAlert, info: Info };
+const text = (value: string | ErrorText) =>
+    typeof value === 'string' ? value : translateError(value);
 </script>
 
 <template>
@@ -28,10 +32,17 @@ const icons = { success: Check, warning: TriangleAlert, error: CircleAlert, info
                 ><component :is="icons[entry.kind]" :size="18"
             /></span>
             <div class="toast-content">
-                <ToastTitle class="toast-title">{{ entry.title }}</ToastTitle>
-                <ToastDescription v-if="entry.description" class="toast-description">{{
-                    entry.description
-                }}</ToastDescription>
+                <ToastTitle
+                    class="toast-title"
+                    :lang="typeof entry.title === 'string' ? undefined : errorLanguage"
+                    >{{ text(entry.title) }}</ToastTitle
+                >
+                <ToastDescription
+                    v-if="entry.description"
+                    class="toast-description"
+                    :lang="typeof entry.description === 'string' ? undefined : errorLanguage"
+                    >{{ text(entry.description) }}</ToastDescription
+                >
             </div>
             <ToastClose class="toast-close" aria-label="Закрыть уведомление"
                 ><X :size="17" aria-hidden="true"

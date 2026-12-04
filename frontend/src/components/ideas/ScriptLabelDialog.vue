@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { nextTick, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
+import type { ErrorText } from '../../api/http';
+import { describeError, translateError } from '../../format/apiErrors';
+import { apiFieldErrors, useFormErrors } from '../../validation/errors';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import TextField from '../ui/TextField.vue';
@@ -18,35 +21,42 @@ const field = ref<HTMLFormElement>();
 const id = useId();
 const label = ref('');
 const copy = ref(false);
-const errors = ref<string[]>([]);
-const error = ref('');
+const { issues, errors, clearError } = useFormErrors();
+const requestError = ref<ErrorText>();
+const error = computed(() =>
+    requestError.value ? translateError(requestError.value) : errors.value.root?.[0],
+);
 const busy = ref(false);
 
 watch(open, (value) => {
     if (!value) return;
     label.value = props.initialLabel ?? '';
     copy.value = false;
-    errors.value = [];
-    error.value = '';
+    issues.value = {};
+    requestError.value = undefined;
 });
 
 async function submit() {
     if (busy.value) return;
+    requestError.value = undefined;
+    issues.value = {};
     const name = label.value.trim();
     if (!name || name.length > 120) {
-        errors.value = [name ? 'Максимум 120 символов.' : 'Введи название.'];
+        issues.value.label = [
+            name ? { code: 'TOO_LONG', params: { max: 120 } } : { code: 'REQUIRED' },
+        ];
         await nextTick();
         field.value?.querySelector('input')?.focus();
         return;
     }
     busy.value = true;
-    error.value = '';
     try {
         await props.action(name, copy.value);
         open.value = false;
     } catch (failure) {
-        error.value =
-            failure instanceof Error ? failure.message : 'Не удалось сохранить. Попробуй ещё раз.';
+        issues.value = apiFieldErrors(failure);
+        if (!issues.value.label && !issues.value.root)
+            requestError.value = describeError(failure, 'SAVE_FAILED');
     } finally {
         busy.value = false;
     }
@@ -54,16 +64,22 @@ async function submit() {
 </script>
 
 <template>
-    <AppDialog v-model="open" :title="title" :description="description" :busy="busy">
+    <AppDialog
+        v-model="open"
+        :title="title"
+        :description="description"
+        :busy="busy"
+        :error-language="Boolean(error || errors.label)"
+    >
         <form :id="id" ref="field" class="dialog-form" novalidate @submit.prevent="submit">
             <TextField
                 v-model="label"
                 label="Название"
                 :placeholder="placeholder"
                 maxlength="120"
-                :errors="errors"
+                :errors="errors.label"
                 :disabled="busy"
-                @update:model-value="errors = []"
+                @update:model-value="clearError('label')"
             />
             <label v-if="copyAvailable" class="script-copy">
                 <input v-model="copy" type="checkbox" :disabled="busy" />

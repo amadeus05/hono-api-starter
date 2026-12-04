@@ -1,4 +1,4 @@
-import { ApiError, type UploadProgress } from './http';
+import type { UploadProgress } from './http';
 import { demoStudio } from './ideasApi';
 import { studioHttp } from '../composables/useSession';
 import type { Attachment, AttachmentUpdate } from '../models/Attachment.model';
@@ -49,21 +49,3 @@ export function createAttachmentsApi(ideaId: number, demo: boolean) {
 }
 
 export type AttachmentsApi = ReturnType<typeof createAttachmentsApi>;
-
-export function attachmentUploadError(failure: unknown) {
-    const error = failure as
-        { status?: number; data?: { code?: string; params?: Record<string, unknown> } } | undefined;
-    const details = failure instanceof ApiError ? failure : error?.data;
-    if (details?.code === 'ATTACHMENT_FORMAT')
-        return 'Файл не соответствует поддерживаемому формату.';
-    if (error?.status === 413) {
-        const max = details?.params?.maxMiB;
-        return typeof max === 'number'
-            ? 'Лимит для этого формата — ' + max + ' МБ.'
-            : 'Файл слишком большой.';
-    }
-    if (error?.status === 422) return 'Проверь название файла и выбранный сценарий.';
-    if (error?.status === 404) return 'Идея или сценарий недоступны.';
-    if (error?.status === 401) return 'Сеанс завершился. Войди снова.';
-    return 'Не удалось загрузить файл. Попробуй ещё раз.';
-}

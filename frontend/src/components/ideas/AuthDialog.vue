@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { nextTick, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import { z } from 'zod';
-import { ApiError } from '../../api/http';
+import type { ErrorText } from '../../api/http';
 import { useSession } from '../../composables/useSession';
 import { toast } from '../../composables/useToast';
-import { apiFieldErrors, zodErrors, type FormErrors } from '../../validation/errors';
+import { describeError, translateError } from '../../format/apiErrors';
+import { apiFieldErrors, useFormErrors, zodErrors } from '../../validation/errors';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import TextField from '../ui/TextField.vue';
@@ -14,9 +15,12 @@ const emit = defineEmits<{ signedIn: [] }>();
 const { signIn } = useSession();
 const mode = ref<'login' | 'register'>('login');
 const form = ref({ name: '', email: '', password: '' });
-const errors = ref<FormErrors>({});
+const { issues, errors, clearError } = useFormErrors();
 const busy = ref(false);
-const error = ref('');
+const requestError = ref<ErrorText>();
+const error = computed(() =>
+    requestError.value ? translateError(requestError.value) : errors.value.root?.[0],
+);
 const element = ref<HTMLFormElement>();
 const loginSchema = z.object({
     email: z.string().trim().email('Введи корректную почту.').max(254, 'Максимум 254 символа.'),
@@ -32,13 +36,13 @@ const registerSchema = loginSchema.extend({
 
 function switchMode() {
     mode.value = mode.value === 'register' ? 'login' : 'register';
-    errors.value = {};
-    error.value = '';
+    issues.value = {};
+    requestError.value = undefined;
 }
 
 function reset() {
-    errors.value = {};
-    error.value = '';
+    issues.value = {};
+    requestError.value = undefined;
     form.value.password = '';
     mode.value = 'login';
 }
@@ -55,10 +59,10 @@ async function focusError() {
 async function submit() {
     if (busy.value) return;
     const parsed = (mode.value === 'register' ? registerSchema : loginSchema).safeParse(form.value);
-    error.value = '';
-    errors.value = {};
+    requestError.value = undefined;
+    issues.value = {};
     if (!parsed.success) {
-        errors.value = zodErrors(parsed.error.issues);
+        issues.value = zodErrors(parsed.error.issues);
         await focusError();
         return;
     }
@@ -71,17 +75,9 @@ async function submit() {
         emit('signedIn');
         reset();
     } catch (failure) {
-        if (failure instanceof ApiError && failure.status === 422) {
-            errors.value = apiFieldErrors(failure.fieldErrors);
-            await focusError();
-        }
-        error.value =
-            failure instanceof ApiError && failure.status === 401
-                ? 'Проверь почту и пароль.'
-                : errors.value.root?.[0] ||
-                  (!Object.keys(errors.value).length && failure instanceof Error
-                      ? failure.message
-                      : '');
+        issues.value = apiFieldErrors(failure);
+        if (Object.keys(issues.value).length) await focusError();
+        else requestError.value = describeError(failure);
     } finally {
         busy.value = false;
     }
@@ -98,6 +94,7 @@ async function submit() {
                 : 'Открой свою библиотеку идей.'
         "
         :busy="busy"
+        :error-language="Boolean(error || Object.keys(errors).length)"
         @update:model-value="!$event && reset()"
     >
         <form id="auth-form" ref="element" class="dialog-form" novalidate @submit.prevent="submit">
@@ -108,7 +105,7 @@ async function submit() {
                 label="Имя"
                 autocomplete="name"
                 :errors="errors.name"
-                @update:model-value="delete errors.name"
+                @update:model-value="clearError('name')"
             />
             <TextField
                 v-model="form.email"
@@ -117,7 +114,7 @@ async function submit() {
                 type="email"
                 autocomplete="username"
                 :errors="errors.email"
-                @update:model-value="delete errors.email"
+                @update:model-value="clearError('email')"
             />
             <TextField
                 v-model="form.password"
@@ -126,7 +123,7 @@ async function submit() {
                 type="password"
                 :autocomplete="mode === 'register' ? 'new-password' : 'current-password'"
                 :errors="errors.password"
-                @update:model-value="delete errors.password"
+                @update:model-value="clearError('password')"
             />
             <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>
         </form>

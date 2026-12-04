@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue';
+import { asApiError, type ErrorText } from '../../api/http';
+import { describeError, translateError } from '../../format/apiErrors';
 import AppDialog from './AppDialog.vue';
 import BaseButton from './BaseButton.vue';
 
@@ -12,18 +14,20 @@ const props = defineProps<{
     failureMessage: string;
 }>();
 const busy = ref(false);
-const error = ref('');
+const error = ref<ErrorText>();
 watch(open, (value) => {
-    if (value) error.value = '';
+    if (value) error.value = undefined;
 });
 async function confirm() {
     busy.value = true;
-    error.value = '';
+    error.value = undefined;
     try {
         await props.action();
         open.value = false;
-    } catch {
-        error.value = props.failureMessage;
+    } catch (failure) {
+        error.value = asApiError(failure)
+            ? describeError(failure)
+            : { message: props.failureMessage };
     } finally {
         busy.value = false;
     }
@@ -31,8 +35,14 @@ async function confirm() {
 </script>
 
 <template>
-    <AppDialog v-model="open" :title="title" :description="description" :busy="busy">
-        <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>
+    <AppDialog
+        v-model="open"
+        :title="title"
+        :description="description"
+        :busy="busy"
+        :error-language="Boolean(error?.code)"
+    >
+        <p v-if="error" class="studio-alert" role="alert">{{ translateError(error) }}</p>
         <template #footer>
             <BaseButton variant="secondary" :disabled="busy" @click="open = false"
                 >Отмена</BaseButton

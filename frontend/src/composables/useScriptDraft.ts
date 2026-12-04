@@ -1,5 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
+import type { ErrorText } from '../api/http';
 import { isRevisionConflict, type ScriptsApi } from '../api/scriptsApi';
+import { describeError, translateError } from '../format/apiErrors';
 import type { Script } from '../models/Script.model';
 
 type Recovery = { revision: number; text: string };
@@ -23,7 +25,8 @@ export function useScriptDraft(script: Script, api: ScriptsApi, recoveryKey?: st
     const dirty = computed(() => text.value !== saved.value.draftText);
     const conflict = ref(dirty.value && revision.value !== script.revision);
     const saving = ref(false);
-    const error = ref('');
+    const saveError = ref<ErrorText>();
+    const error = computed(() => (saveError.value ? translateError(saveError.value) : ''));
     const request = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let pending: Promise<boolean> | undefined;
@@ -44,11 +47,7 @@ export function useScriptDraft(script: Script, api: ScriptsApi, recoveryKey?: st
 
     function handleError(failure: unknown) {
         conflict.value = isRevisionConflict(failure);
-        error.value = conflict.value
-            ? ''
-            : failure instanceof Error
-              ? failure.message
-              : 'Не удалось сохранить черновик.';
+        saveError.value = conflict.value ? undefined : describeError(failure, 'SAVE_FAILED');
     }
 
     async function savePending(): Promise<boolean> {
@@ -76,7 +75,7 @@ export function useScriptDraft(script: Script, api: ScriptsApi, recoveryKey?: st
         if (conflict.value || request.signal.aborted) return Promise.resolve(false);
         if (!dirty.value) return Promise.resolve(true);
         saving.value = true;
-        error.value = '';
+        saveError.value = undefined;
         pending = savePending().finally(() => {
             saving.value = false;
             pending = undefined;
@@ -95,7 +94,7 @@ export function useScriptDraft(script: Script, api: ScriptsApi, recoveryKey?: st
 
     function edit(value: string) {
         text.value = value;
-        if (!dirty.value && !pending && !conflict.value) error.value = '';
+        if (!dirty.value && !pending && !conflict.value) saveError.value = undefined;
         storeDraft();
         schedule();
     }
@@ -106,7 +105,7 @@ export function useScriptDraft(script: Script, api: ScriptsApi, recoveryKey?: st
         if (!keepText) text.value = script.draftText;
         revision.value = script.revision;
         conflict.value = false;
-        error.value = '';
+        saveError.value = undefined;
         storeDraft();
     }
 

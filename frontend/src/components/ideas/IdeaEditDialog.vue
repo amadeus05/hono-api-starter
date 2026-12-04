@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import { Layers, List, Tag as TagIcon, Trash2 } from '@lucide/vue';
-import { ApiError } from '../../api/http';
+import type { ErrorText } from '../../api/http';
 import type { MetadataApi } from '../../api/metadataApi';
 import { ideaEditSchema } from '../../composables/useIdeaForm';
 import { toast } from '../../composables/useToast';
+import { describeError, translateError } from '../../format/apiErrors';
 import {
     replaceAssignedTag,
     maxIdeaTitleVariants,
@@ -15,7 +16,7 @@ import {
     type IdeaUpdate,
     type Tag,
 } from '../../models/Idea.model';
-import { apiFieldErrors, zodErrors, type FormErrors } from '../../validation/errors';
+import { apiFieldErrors, useFormErrors, zodErrors } from '../../validation/errors';
 import FieldsDrawer from '../metadata/FieldsDrawer.vue';
 import TagsDrawer from '../metadata/TagsDrawer.vue';
 import AppDialog from '../ui/AppDialog.vue';
@@ -42,8 +43,11 @@ const titlesOpen = ref(false);
 const fieldsOpen = ref(false);
 const deleteOpen = ref(false);
 const saving = ref(false);
-const error = ref('');
-const errors = ref<FormErrors>({});
+const requestError = ref<ErrorText>();
+const { issues, errors, clearError } = useFormErrors();
+const error = computed(() =>
+    requestError.value ? translateError(requestError.value) : errors.value.root?.[0],
+);
 const formId = useId();
 const element = ref<HTMLFormElement>();
 const fields = computed(() => props.idea.fields ?? {});
@@ -70,21 +74,16 @@ watch(open, (visible) => {
     form.value = { ...initial };
     titleVariants.value = [...initialTitles];
     titlesOpen.value = tagsOpen.value = fieldsOpen.value = deleteOpen.value = false;
-    error.value = '';
-    errors.value = {};
+    requestError.value = undefined;
+    issues.value = {};
 });
-
-function clearError(field: keyof IdeaEdit) {
-    delete errors.value[field];
-}
 
 function applyTitles(workingTitle: string, variants: string[]) {
     form.value.workingTitle = workingTitle;
     titleVariants.value = variants;
     clearError('workingTitle');
-    for (const field of Object.keys(errors.value)) {
-        if (field === 'titleVariants' || field.startsWith('titleVariants.'))
-            delete errors.value[field];
+    for (const field of Object.keys(issues.value)) {
+        if (field === 'titleVariants' || field.startsWith('titleVariants.')) clearError(field);
     }
 }
 
@@ -99,9 +98,9 @@ async function focusError() {
 
 async function submit() {
     if (saving.value) return;
-    error.value = '';
+    requestError.value = undefined;
     const parsed = ideaEditSchema.safeParse(form.value);
-    errors.value = parsed.success ? {} : zodErrors(parsed.error.issues);
+    issues.value = parsed.success ? {} : zodErrors(parsed.error.issues);
     if (!parsed.success) return focusError();
 
     const data = parsed.data;
@@ -123,8 +122,8 @@ async function submit() {
             variants.push(initial.workingTitle);
         }
         if (variants.length > maxIdeaTitleVariants) {
-            errors.value.titleVariants = [
-                'Можно сохранить до ' + maxIdeaTitleVariants + ' вариантов. Убери один из списка.',
+            issues.value.titleVariants = [
+                { code: 'TITLE_VARIANTS_LIMIT', params: { max: maxIdeaTitleVariants } },
             ];
             return focusError();
         }
@@ -142,9 +141,9 @@ async function submit() {
         open.value = false;
         toast.success('Идея обновлена', saved.workingTitle);
     } catch (failure) {
-        if (failure instanceof ApiError && failure.status === 422)
-            errors.value = apiFieldErrors(failure.fieldErrors);
-        if (!Object.keys(errors.value).length) error.value = 'Не удалось сохранить идею.';
+        issues.value = apiFieldErrors(failure);
+        if (!Object.keys(issues.value).length)
+            requestError.value = describeError(failure, 'SAVE_FAILED');
     } finally {
         saving.value = false;
     }
@@ -175,6 +174,7 @@ function updateTag(id: number, updated?: Tag) {
         title="Редактировать идею"
         description="Название, задумка, этап и заметки."
         :busy="saving"
+        :error-language="Boolean(error || Object.keys(errors).length)"
     >
         <form :id="formId" ref="element" class="dialog-form" novalidate @submit.prevent="submit">
             <IdeaFormFields :form="form" :errors="errors" :disabled="saving" @change="clearError">

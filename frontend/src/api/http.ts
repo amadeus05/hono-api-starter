@@ -1,19 +1,81 @@
-import { ApiError as UploadError, uploadFile } from '../../../web/client.js';
+import { ApiError as TransportError, uploadFile } from '../../../web/client.js';
 
-export type FieldIssue = { code: string } & Record<string, unknown>;
+export type ErrorParams = Record<string, string | number | boolean | null>;
+export type ErrorText = { code?: string; params?: ErrorParams; message?: string };
+export type FieldIssue = ErrorText & { code: string };
 export type UploadProgress = (loaded: number, sent: boolean) => void;
 
+function record(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+}
+
+function params(value: unknown): ErrorParams {
+    const entries = Object.entries(record(value)).filter(
+        (entry): entry is [string, ErrorParams[string]] =>
+            entry[1] === null || ['string', 'number', 'boolean'].includes(typeof entry[1]),
+    );
+    return Object.fromEntries(entries);
+}
+
+function strings(value: unknown): Record<string, string[]> {
+    const fields: Record<string, string[]> = Object.create(null);
+    for (const [path, entries] of Object.entries(record(value))) {
+        if (!Array.isArray(entries)) continue;
+        const issues = entries.filter(
+            (entry): entry is string => typeof entry === 'string' && Boolean(entry.trim()),
+        );
+        if (issues.length) fields[path] = issues;
+    }
+    return fields;
+}
+
+function fieldIssues(value: unknown): Record<string, FieldIssue[]> {
+    const fields: Record<string, FieldIssue[]> = Object.create(null);
+    for (const [path, entries] of Object.entries(record(value))) {
+        if (!Array.isArray(entries)) continue;
+        const issues = entries.flatMap((raw: unknown) => {
+            const { code, params: input, message } = record(raw);
+            return typeof code === 'string'
+                ? [
+                      {
+                          code,
+                          params: params(input),
+                          message: typeof message === 'string' ? message : undefined,
+                      },
+                  ]
+                : [];
+        });
+        if (issues.length) fields[path] = issues;
+    }
+    return fields;
+}
+
 export class ApiError extends Error {
+    readonly code?: string;
+    readonly params: ErrorParams;
+    readonly fieldErrors: Record<string, FieldIssue[]>;
+    readonly errors: Record<string, string[]>;
+
     constructor(
         public readonly status: number,
-        message: string,
-        public readonly fieldErrors: Record<string, FieldIssue[]> = {},
-        public readonly code?: string,
-        public readonly params: Record<string, unknown> = {},
+        payload: unknown = null,
     ) {
-        super(message);
+        const data = record(payload);
+        super(typeof data.message === 'string' ? data.message : '');
         this.name = 'ApiError';
+        this.code =
+            typeof data.code === 'string' ? data.code : status === 0 ? 'NETWORK_ERROR' : undefined;
+        this.params = params(data.params);
+        this.fieldErrors = fieldIssues(data.fieldErrors);
+        this.errors = strings(data.errors);
     }
+}
+
+export function asApiError(failure: unknown) {
+    if (failure instanceof ApiError) return failure;
+    if (failure instanceof TransportError) return new ApiError(failure.status, failure.data);
 }
 
 interface ClientOptions {
@@ -57,32 +119,13 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
             });
         } catch (error) {
             if (init.signal?.aborted) throw error;
-            throw new ApiError(0, 'Нет соединения с сервером.');
+            throw new ApiError(0);
         }
 
         if (response.ok) return response;
         handleUnauthorized(response.status, token);
 
-        const payload = await response.json().catch(() => null);
-        const message =
-            typeof payload?.message === 'string'
-                ? payload.message
-                : 'Ошибка сервера (' + response.status + ').';
-        const fields: Record<string, FieldIssue[]> = Object.create(null);
-        if (payload?.fieldErrors && typeof payload.fieldErrors === 'object') {
-            for (const [name, entries] of Object.entries(payload.fieldErrors)) {
-                if (!Array.isArray(entries)) continue;
-                const valid = entries.filter(
-                    (entry): entry is FieldIssue =>
-                        entry !== null &&
-                        typeof entry === 'object' &&
-                        typeof entry.code === 'string',
-                );
-                if (valid.length) fields[name] = valid;
-            }
-        }
-        const code = typeof payload?.code === 'string' ? payload.code : undefined;
-        throw new ApiError(response.status, message, fields, code, payload?.params);
+        throw new ApiError(response.status, await response.json().catch(() => null));
     }
 
     return {
@@ -104,15 +147,10 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
             try {
                 return await uploadFile(target.href, token, file, onProgress, signal);
             } catch (failure) {
-                if (failure instanceof UploadError) {
-                    handleUnauthorized(failure.status, token);
-                    throw new ApiError(
-                        failure.status,
-                        failure.message,
-                        {},
-                        failure.data.code,
-                        failure.data.params,
-                    );
+                const error = asApiError(failure);
+                if (error) {
+                    handleUnauthorized(error.status, token);
+                    throw error;
                 }
                 throw failure;
             }

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { Link, Pencil, Plus, Trash2, Undo2 } from '@lucide/vue';
+import type { ErrorText } from '../../api/http';
 import type { Field, FieldChanges, FieldValue } from '../../models/Idea.model';
 import { toast } from '../../composables/useToast';
+import { describeError, translateError } from '../../format/apiErrors';
 import { fieldDraft, httpLink, parseField, type FieldDraft } from './fieldDraft';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -24,8 +26,8 @@ const deleted = ref<number[]>([]);
 const errors = ref<Record<string, ReturnType<typeof parseField>['errors']>>({});
 const loadAttempt = ref(0);
 const loading = ref(false);
-const loadError = ref(false);
-const error = ref('');
+const loadError = ref<ErrorText>();
+const error = ref<ErrorText>();
 const busy = ref(false);
 const pendingDelete = ref<Field>();
 const deleteOpen = ref(false);
@@ -43,14 +45,14 @@ watch([open, loadAttempt], async ([visible], _previous, onCleanup) => {
     edits.value = {};
     deleted.value = [];
     errors.value = {};
-    error.value = '';
-    loadError.value = false;
+    error.value = undefined;
+    loadError.value = undefined;
     loading.value = true;
     try {
         const result = await props.list(request.signal);
         if (!request.signal.aborted) fields.value = result.data;
-    } catch {
-        if (!request.signal.aborted) loadError.value = true;
+    } catch (failure) {
+        if (!request.signal.aborted) loadError.value = describeError(failure, 'LOAD_FAILED');
     } finally {
         if (!request.signal.aborted) loading.value = false;
     }
@@ -58,7 +60,7 @@ watch([open, loadAttempt], async ([visible], _previous, onCleanup) => {
 
 function clear(key: string) {
     delete errors.value[key];
-    error.value = '';
+    error.value = undefined;
 }
 
 function labelValue(value: FieldValue | undefined) {
@@ -81,7 +83,7 @@ async function save() {
         deletedFieldIds: [...deleted.value],
     };
     errors.value = {};
-    error.value = '';
+    error.value = undefined;
 
     function validate(key: string, draft: FieldDraft) {
         const { definition, value, errors: issues } = parseField(draft);
@@ -104,7 +106,7 @@ async function save() {
             changes.values.push({ fieldId: field.id, value });
     }
     if (Object.keys(errors.value).length) {
-        error.value = 'Проверь выделенные поля.';
+        error.value = { code: 'VALIDATION_FAILED' };
         return;
     }
     if (!Object.values(changes).some((items) => items.length)) {
@@ -117,14 +119,7 @@ async function save() {
         open.value = false;
         toast.success('Поля сохранены');
     } catch (failure) {
-        const details = failure as { code?: string; data?: { code?: string } } | undefined;
-        const code = details?.code ?? details?.data?.code;
-        error.value =
-            code === 'FIELD_NAME_CONFLICT'
-                ? 'Поле с таким названием уже есть.'
-                : code === 'FIELD_IN_USE'
-                  ? 'Тип или варианты нельзя изменить, пока другие идеи, сценарии или материалы используют эти значения.'
-                  : 'Не удалось сохранить поля. Проверь значения и попробуй снова.';
+        error.value = describeError(failure, 'SAVE_FAILED');
     } finally {
         busy.value = false;
     }
@@ -138,12 +133,13 @@ async function save() {
         description="Добавляй свои поля и заполняй значения."
         side="right"
         :busy="busy"
+        :error-language="Boolean(error || loadError)"
     >
         <template v-if="$slots.trigger" #trigger><slot name="trigger" /></template>
         <div class="dialog-form">
             <p v-if="loading" class="muted-text" role="status">Загружаем поля…</p>
             <template v-else-if="loadError">
-                <p class="studio-alert" role="alert">Не удалось загрузить поля.</p>
+                <p class="studio-alert" role="alert">{{ translateError(loadError) }}</p>
                 <BaseButton variant="secondary" @click="loadAttempt++">Повторить</BaseButton>
             </template>
             <template v-else>
@@ -243,7 +239,7 @@ async function save() {
                     </li>
                 </ul>
             </template>
-            <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>
+            <p v-if="error" class="studio-alert" role="alert">{{ translateError(error) }}</p>
         </div>
         <ConfirmDialog
             v-model="deleteOpen"

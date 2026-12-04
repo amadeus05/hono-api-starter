@@ -1,6 +1,16 @@
-import { onScopeDispose, ref, shallowRef, toValue, watch, type MaybeRefOrGetter } from 'vue';
+import {
+    computed,
+    onScopeDispose,
+    ref,
+    shallowRef,
+    toValue,
+    watch,
+    type MaybeRefOrGetter,
+} from 'vue';
 import type { PaginatedQuery } from '../api/crud';
+import type { ErrorText } from '../api/http';
 import type { Paginator } from '../api/pagination';
+import { describeError, translateError } from '../format/apiErrors';
 import { withPageLoading } from './usePageLoader';
 
 export function useResourceList<T, TQuery extends PaginatedQuery>(
@@ -10,7 +20,8 @@ export function useResourceList<T, TQuery extends PaginatedQuery>(
 ) {
     const data = shallowRef<Paginator<T>>();
     const loading = ref(true);
-    const error = ref('');
+    const loadFailure = ref<ErrorText>();
+    const error = computed(() => (loadFailure.value ? translateError(loadFailure.value) : ''));
     let active: AbortController | undefined;
 
     async function reload() {
@@ -19,7 +30,7 @@ export function useResourceList<T, TQuery extends PaginatedQuery>(
         active = request;
         const current = { ...toValue(query) };
         loading.value = true;
-        error.value = '';
+        loadFailure.value = undefined;
         try {
             const result = await withPageLoading(() => index(current, { signal: request.signal }));
             if (request.signal.aborted) return;
@@ -31,8 +42,7 @@ export function useResourceList<T, TQuery extends PaginatedQuery>(
             data.value = result;
         } catch (failure) {
             if (!request.signal.aborted) {
-                error.value =
-                    failure instanceof Error ? failure.message : 'Не удалось загрузить список.';
+                loadFailure.value = describeError(failure, 'LOAD_FAILED');
             }
         } finally {
             if (active === request && !request.signal.aborted) loading.value = false;

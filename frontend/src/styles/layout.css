@@ -90,6 +90,14 @@
     gap: 8px;
     margin-top: auto;
 }
+.studio-preferences {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.studio-preferences .studio-theme-switch {
+    flex: 1;
+}
 .studio-account {
     display: flex;
     align-items: center;
@@ -743,10 +751,13 @@
     .studio-sidebar-footer {
         display: contents;
     }
-    .button.studio-theme-switch {
+    .studio-preferences {
         grid-column: 2;
         grid-row: 2;
         justify-self: end;
+    }
+    .button.studio-theme-switch {
+        flex: none;
         justify-content: center;
         width: var(--button-height);
         padding: 0;

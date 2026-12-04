@@ -2,8 +2,10 @@
 import { computed, onScopeDispose, ref } from 'vue';
 import { Layers3, Tag as TagIcon } from '@lucide/vue';
 import type { LocationQueryRaw } from 'vue-router';
+import type { ErrorText } from '../../api/http';
 import { createMetadataApi } from '../../api/metadataApi';
 import { useSession } from '../../composables/useSession';
+import { describeError, translateError } from '../../format/apiErrors';
 import type { Field, IdeaQuery, Scope, Tag } from '../../models/Idea.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -20,9 +22,9 @@ const tags = ref<Tag[]>([]);
 const fields = ref<Field[]>([]);
 const tagOpen = ref(false);
 const fieldOpen = ref(false);
-const tagError = ref('');
-const fieldError = ref('');
-const valueError = ref('');
+const tagError = ref<ErrorText>();
+const fieldError = ref<ErrorText>();
+const valueError = ref<ErrorText>();
 const selectedTag = ref('any');
 const selectedField = ref('any');
 const tagScope = ref<Scope>('idea');
@@ -62,20 +64,20 @@ const requests = new AbortController();
 onScopeDispose(() => requests.abort());
 
 async function loadTags() {
-    tagError.value = '';
+    tagError.value = undefined;
     try {
         tags.value = (await api.value.listTags(requests.signal)).data;
-    } catch {
-        if (!requests.signal.aborted) tagError.value = 'Не удалось загрузить теги.';
+    } catch (failure) {
+        if (!requests.signal.aborted) tagError.value = describeError(failure, 'LOAD_FAILED');
     }
 }
 
 async function loadFields() {
-    fieldError.value = '';
+    fieldError.value = undefined;
     try {
         fields.value = (await api.value.listFields(requests.signal)).data;
-    } catch {
-        if (!requests.signal.aborted) fieldError.value = 'Не удалось загрузить поля.';
+    } catch (failure) {
+        if (!requests.signal.aborted) fieldError.value = describeError(failure, 'LOAD_FAILED');
     }
 }
 
@@ -93,7 +95,7 @@ function openFields() {
     fieldValue.value = props.query.fieldValue || '';
     fieldMin.value = props.query.fieldMin || '';
     fieldMax.value = props.query.fieldMax || '';
-    valueError.value = '';
+    valueError.value = undefined;
     void loadFields();
 }
 
@@ -107,7 +109,7 @@ function clearValues() {
     fieldValue.value = '';
     fieldMin.value = '';
     fieldMax.value = '';
-    valueError.value = '';
+    valueError.value = undefined;
 }
 
 function applyField() {
@@ -118,7 +120,7 @@ function applyField() {
         field?.kind === 'number' &&
         [minimum, maximum].some((value) => value && !Number.isFinite(Number(value)))
     ) {
-        valueError.value = 'Укажи числовые границы.';
+        valueError.value = { code: 'FIELD_RANGE_NUMBER' };
         return;
     }
     if (
@@ -127,7 +129,7 @@ function applyField() {
         maximum &&
         (field?.kind === 'number' ? Number(minimum) > Number(maximum) : minimum > maximum)
     ) {
-        valueError.value = 'Граница «От» должна быть меньше или равна «До».';
+        valueError.value = { code: 'FIELD_RANGE_INVALID', params: { min: minimum, max: maximum } };
         return;
     }
 
@@ -147,6 +149,7 @@ function applyField() {
         v-model="fieldOpen"
         title="Фильтр по полю"
         description="Найди идеи по полям идеи, сценария или материала."
+        :error-language="Boolean(fieldError || valueError)"
         side="right"
     >
         <template #trigger>
@@ -181,7 +184,7 @@ function applyField() {
                     :type="selected?.kind === 'date' ? 'date' : 'text'"
                     :inputmode="selected?.kind === 'number' ? 'decimal' : undefined"
                     maxlength="50"
-                    @update:model-value="valueError = ''"
+                    @update:model-value="valueError = undefined"
                 />
                 <TextField
                     v-model="fieldMax"
@@ -189,7 +192,7 @@ function applyField() {
                     :type="selected?.kind === 'date' ? 'date' : 'text'"
                     :inputmode="selected?.kind === 'number' ? 'decimal' : undefined"
                     maxlength="50"
-                    @update:model-value="valueError = ''"
+                    @update:model-value="valueError = undefined"
                 />
             </div>
             <FieldShell
@@ -212,7 +215,7 @@ function applyField() {
                 placeholder="Любое заполненное"
             />
             <p v-if="fieldError || valueError" class="studio-alert" role="alert">
-                {{ fieldError || valueError }}
+                {{ translateError((fieldError || valueError)!) }}
             </p>
         </div>
         <template #footer
@@ -226,6 +229,7 @@ function applyField() {
         v-model="tagOpen"
         title="Фильтр по тегу"
         description="Выбери тег идеи, сценария или материала."
+        :error-language="Boolean(tagError)"
         side="right"
     >
         <template #trigger>
@@ -252,7 +256,7 @@ function applyField() {
                     ]"
                 />
             </FieldShell>
-            <p v-if="tagError" class="studio-alert" role="alert">{{ tagError }}</p>
+            <p v-if="tagError" class="studio-alert" role="alert">{{ translateError(tagError) }}</p>
         </div>
         <template #footer
             ><BaseButton :disabled="Boolean(tagError)" @click="applyTag"

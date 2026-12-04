@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { nextTick, ref, useId, watch } from 'vue';
+import { computed, nextTick, ref, useId, watch } from 'vue';
+import type { ErrorText } from '../../api/http';
+import { describeError, translateError } from '../../format/apiErrors';
 import type { AnimationStore } from '../../models/Animation.model';
 import type { Script } from '../../models/Script.model';
+import { apiFieldErrors, useFormErrors } from '../../validation/errors';
 import ScriptScopeField from '../ideas/ScriptScopeField.vue';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -19,33 +22,41 @@ const form = ref<HTMLFormElement>();
 const label = ref('');
 const variant = ref<number | null>(null);
 const saving = ref(false);
-const error = ref('');
-const labelErrors = ref<string[]>([]);
+const requestError = ref<ErrorText>();
+const { issues, errors, clearError } = useFormErrors();
+const error = computed(() =>
+    requestError.value ? translateError(requestError.value) : errors.value.root?.[0],
+);
 
 watch(open, (visible) => {
     if (!visible) return;
     label.value = props.initialLabel;
     variant.value = props.currentVariantId ?? null;
-    error.value = '';
-    labelErrors.value = [];
+    requestError.value = undefined;
+    issues.value = {};
 });
 
 async function submit() {
     if (saving.value) return;
+    requestError.value = undefined;
+    issues.value = {};
     const name = label.value.trim();
     if (!name || name.length > 120) {
-        labelErrors.value = [name ? 'Максимум 120 символов.' : 'Введи название.'];
+        issues.value.label = [
+            name ? { code: 'TOO_LONG', params: { max: 120 } } : { code: 'REQUIRED' },
+        ];
         await nextTick();
         form.value?.querySelector('input')?.focus();
         return;
     }
     saving.value = true;
-    error.value = '';
     try {
         await props.create({ label: name, variantId: variant.value });
         open.value = false;
-    } catch {
-        error.value = 'Не удалось создать анимацию. Попробуй ещё раз.';
+    } catch (failure) {
+        issues.value = apiFieldErrors(failure);
+        if (!issues.value.label && !issues.value.root)
+            requestError.value = describeError(failure, 'SAVE_FAILED');
     } finally {
         saving.value = false;
     }
@@ -58,6 +69,7 @@ async function submit() {
         title="Новая анимация"
         description="Этот вариант будет хранить свои версии HTML."
         :busy="saving"
+        :error-language="Boolean(error || errors.label)"
     >
         <template #trigger><slot name="trigger" /></template>
         <form :id="formId" ref="form" class="dialog-form" novalidate @submit.prevent="submit">
@@ -67,9 +79,9 @@ async function submit() {
                 maxlength="120"
                 placeholder="Например, вертикальная версия"
                 required
-                :errors="labelErrors"
+                :errors="errors.label"
                 :disabled="saving"
-                @update:model-value="labelErrors = []"
+                @update:model-value="clearError('label')"
             />
             <ScriptScopeField v-model="variant" :scripts="scripts" :disabled="saving" />
             <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>

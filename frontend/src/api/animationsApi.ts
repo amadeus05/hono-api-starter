@@ -1,4 +1,4 @@
-import { ApiError, type UploadProgress } from './http';
+import type { UploadProgress } from './http';
 import { studioHttp } from '../composables/useSession';
 import type { AnimationStore, AnimationVariant, AnimationVersion } from '../models/Animation.model';
 
@@ -29,13 +29,3 @@ export function createAnimationsApi(ideaId: number) {
 }
 
 export type AnimationsApi = ReturnType<typeof createAnimationsApi>;
-
-export function animationUploadError(error: unknown) {
-    if (error instanceof ApiError) {
-        if (error.status === 413) return 'HTML-файл должен быть не больше 20 МБ.';
-        if (error.status === 415) return 'Файл не распознан как HTML.';
-        if (error.status === 422) return 'Проверь имя файла и заметку.';
-        if (error.status === 404) return 'Эта анимация недоступна.';
-    }
-    return 'Не удалось загрузить версию. Попробуй ещё раз.';
-}

@@ -558,6 +558,12 @@ p {
     gap: 16px;
     padding: 22px 22px 16px;
 }
+.dialog-head-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 4px;
+}
 .dialog-title {
     margin: 0;
     font-size: 20px;

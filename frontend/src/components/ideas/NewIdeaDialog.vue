@@ -38,6 +38,7 @@ async function submit() {
         title="Новая идея"
         description="Добавь задумку для следующего мультфильма."
         :busy="saving"
+        :error-language="Boolean(error || Object.keys(errors).length)"
     >
         <form
             id="new-idea-form"

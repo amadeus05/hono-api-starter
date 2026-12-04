@@ -23,6 +23,7 @@ import { useSession } from '../composables/useSession';
 import { useColorTheme } from '../composables/useColorTheme';
 import AuthDialog from './ideas/AuthDialog.vue';
 import BaseButton from './ui/BaseButton.vue';
+import ErrorLanguageButton from './ui/ErrorLanguageButton.vue';
 
 const emit = defineEmits<{ newIdea: [] }>();
 const auth = defineModel<boolean>('auth', { required: true });
@@ -187,18 +188,20 @@ function signedIn() {
             </nav>
 
             <div class="studio-sidebar-footer">
-                <BaseButton
-                    variant="navigation"
-                    size="sm"
-                    block
-                    class="studio-theme-switch"
-                    :aria-label="themeLabel"
-                    :title="themeLabel"
-                    @click="toggleTheme"
-                >
-                    <template #leading><Sun v-if="isDark" /><Moon v-else /></template>
-                    {{ isDark ? 'Светлая тема' : 'Тёмная тема' }}
-                </BaseButton>
+                <div class="studio-preferences">
+                    <BaseButton
+                        variant="navigation"
+                        size="sm"
+                        class="studio-theme-switch"
+                        :aria-label="themeLabel"
+                        :title="themeLabel"
+                        @click="toggleTheme"
+                    >
+                        <template #leading><Sun v-if="isDark" /><Moon v-else /></template>
+                        {{ isDark ? 'Светлая тема' : 'Тёмная тема' }}
+                    </BaseButton>
+                    <ErrorLanguageButton />
+                </div>
                 <div class="studio-account">
                     <template v-if="profile">
                         <span class="account-avatar">{{ initials }}</span>

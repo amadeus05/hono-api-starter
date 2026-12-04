@@ -22,7 +22,7 @@ export const studioHttp = createHttpClient({
         const hadProfile = Boolean(profile.value);
         sessionStorage.removeItem(tokenKey);
         profile.value = null;
-        if (hadProfile) toast.info('Сеанс завершился', 'Войди, чтобы открыть личную библиотеку.');
+        if (hadProfile) toast.info({ code: 'SESSION_EXPIRED' }, { code: 'UNAUTHORIZED' });
     },
 });
 

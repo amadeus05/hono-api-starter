@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { Check, File, Upload } from '@lucide/vue';
-import { attachmentUploadError, type AttachmentsApi } from '../../api/attachmentsApi';
+import type { AttachmentsApi } from '../../api/attachmentsApi';
+import type { ErrorText } from '../../api/http';
 import { toast } from '../../composables/useToast';
+import { describeError, translateError } from '../../format/apiErrors';
 import { fileSize } from '../../format/fileSize';
 import type { Attachment } from '../../models/Attachment.model';
 import type { Script } from '../../models/Script.model';
@@ -16,7 +18,7 @@ type UploadRow = {
     file: globalThis.File;
     state: 'ready' | 'sending' | 'processing' | 'done' | 'failed';
     loaded: number;
-    error?: string;
+    error?: ErrorText;
 };
 const open = defineModel<boolean>({ required: true });
 const busy = defineModel<boolean>('busy', { required: true });
@@ -69,7 +71,7 @@ async function start() {
             } catch (failure) {
                 if (context.signal.aborted) return;
                 row.state = 'failed';
-                row.error = attachmentUploadError(failure);
+                row.error = describeError(failure, 'UPLOAD_FAILED');
             }
         }
         if (!failed.value) {
@@ -89,6 +91,7 @@ async function start() {
         title="Добавить материалы"
         description="Файлы прикрепятся к идее или выбранному сценарию."
         :busy="busy"
+        :error-language="failed"
     >
         <div class="dialog-form">
             <ScriptScopeField v-model="variant" :scripts="scripts" :disabled="busy" />
@@ -110,7 +113,7 @@ async function start() {
                         ><Check :size="14" aria-hidden="true" />Загружен</small
                     >
                     <small v-else-if="row.error" class="upload-error" role="alert">{{
-                        row.error
+                        translateError(row.error)
                     }}</small>
                 </li>
             </ul>

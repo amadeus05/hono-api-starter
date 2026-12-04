@@ -2,9 +2,11 @@
 import { computed, ref, shallowRef, useId, watch } from 'vue';
 import { Layers3, Pencil, Plus, Search, Tag as TagIcon, Trash2 } from '@lucide/vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
+import type { ErrorText } from '../api/http';
 import { createMetadataApi } from '../api/metadataApi';
 import { useSession } from '../composables/useSession';
 import { toast } from '../composables/useToast';
+import { describeError, translateError } from '../format/apiErrors';
 import { fieldDraft, kindLabels, parseField } from '../components/metadata/fieldDraft';
 import type { Field, Tag, TagDraft } from '../models/Idea.model';
 import AppDialog from '../components/ui/AppDialog.vue';
@@ -38,8 +40,14 @@ const deleting = shallowRef<Entry>();
 const field = ref(fieldDraft());
 const tag = ref<TagDraft>({ name: '', color: 'violet' });
 const fieldErrors = ref<ReturnType<typeof parseField>['errors']>({});
-const tagError = ref('');
-const saveError = ref('');
+const tagError = ref<ErrorText>();
+const saveError = ref<ErrorText>();
+const fieldConflict = ref<ErrorText>();
+const fieldMessages = computed(() =>
+    fieldConflict.value
+        ? { ...fieldErrors.value, name: translateError(fieldConflict.value) }
+        : fieldErrors.value,
+);
 const formId = useId();
 
 const search = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''));
@@ -91,16 +99,15 @@ function openEditor(entry?: Entry) {
         entry && !isField(entry)
             ? { name: entry.name, color: entry.color }
             : { name: '', color: 'violet' };
-    fieldErrors.value = {};
-    tagError.value = '';
-    saveError.value = '';
+    clearErrors();
     editorOpen.value = true;
 }
 
 function clearErrors() {
     fieldErrors.value = {};
-    tagError.value = '';
-    saveError.value = '';
+    tagError.value = undefined;
+    saveError.value = undefined;
+    fieldConflict.value = undefined;
 }
 
 async function save() {
@@ -115,7 +122,7 @@ async function save() {
         return;
     }
     if (!fields.value && !tagName) {
-        tagError.value = 'Введи название тега.';
+        tagError.value = { code: 'REQUIRED' };
         return;
     }
 
@@ -148,13 +155,10 @@ async function save() {
             saved.name,
         );
     } catch (failure) {
-        if ((failure as { status?: number })?.status === 409) {
-            if (fields.value)
-                fieldErrors.value = { name: 'Поле с таким названием уже существует.' };
-            else tagError.value = 'Тег с таким названием уже существует.';
-        } else {
-            saveError.value = 'Не удалось сохранить изменения.';
-        }
+        const issue = describeError(failure, 'SAVE_FAILED');
+        if (issue.code === 'FIELD_NAME_CONFLICT') fieldConflict.value = issue;
+        else if (issue.code === 'TAG_NAME_CONFLICT') tagError.value = issue;
+        else saveError.value = issue;
     } finally {
         busy.value = false;
     }
@@ -288,24 +292,27 @@ onBeforeRouteUpdate(() => !busy.value);
             "
             :side="fields ? 'right' : 'left'"
             :busy="busy"
+            :error-language="Boolean(fieldConflict || tagError || saveError)"
         >
             <form :id="formId" class="dialog-form" novalidate @submit.prevent="save">
                 <FieldDefinitionInputs
                     v-if="fields"
                     v-model="field"
                     :rename-only="Boolean(editing)"
-                    :errors="fieldErrors"
+                    :errors="fieldMessages"
                     :disabled="busy"
                     @change="clearErrors"
                 />
                 <TagFields
                     v-else
                     v-model="tag"
-                    :error="tagError"
+                    :error="tagError ? translateError(tagError) : ''"
                     :disabled="busy"
                     @change="clearErrors"
                 />
-                <p v-if="saveError" class="studio-alert" role="alert">{{ saveError }}</p>
+                <p v-if="saveError" class="studio-alert" role="alert">
+                    {{ translateError(saveError) }}
+                </p>
             </form>
             <template #footer>
                 <BaseButton variant="secondary" :disabled="busy" @click="editorOpen = false"

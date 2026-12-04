@@ -79,5 +79,5 @@ router.afterEach((to, _from, failure) => {
 
 router.onError((_error, to) => {
     stopNavigation(to);
-    toast.error('Страница не загрузилась', 'Попробуй открыть её снова.');
+    toast.error({ code: 'PAGE_LOAD_FAILED' });
 });

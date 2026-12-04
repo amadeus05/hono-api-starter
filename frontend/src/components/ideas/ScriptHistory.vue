@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { ArrowLeft, Clock3, History, RotateCcw } from '@lucide/vue';
+import type { ErrorText } from '../../api/http';
 import type { ScriptsApi } from '../../api/scriptsApi';
+import { describeError, translateError } from '../../format/apiErrors';
 import { versionLabel, type ScriptSnapshot, type ScriptVersion } from '../../models/Script.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -20,7 +22,7 @@ const loading = ref(false);
 const versionLoading = ref(false);
 const restoring = ref(false);
 const confirming = ref(false);
-const error = ref('');
+const error = ref<ErrorText>();
 const formatter = new Intl.DateTimeFormat('ru-RU', {
     day: 'numeric',
     month: 'short',
@@ -35,12 +37,12 @@ async function load() {
     const request = new AbortController();
     listRequest = request;
     loading.value = true;
-    error.value = '';
+    error.value = undefined;
     try {
         const result = await props.api.versions(props.scriptId, request.signal);
         if (!request.signal.aborted) versions.value = result.data;
-    } catch {
-        if (!request.signal.aborted) error.value = 'Не удалось загрузить историю.';
+    } catch (failure) {
+        if (!request.signal.aborted) error.value = describeError(failure, 'LOAD_FAILED');
     } finally {
         if (!request.signal.aborted) loading.value = false;
     }
@@ -51,12 +53,12 @@ async function showVersion(id: number) {
     const request = new AbortController();
     previewRequest = request;
     versionLoading.value = true;
-    error.value = '';
+    error.value = undefined;
     try {
         const result = await props.api.version(props.scriptId, id, request.signal);
         if (!request.signal.aborted) preview.value = result;
-    } catch {
-        if (!request.signal.aborted) error.value = 'Не удалось открыть версию.';
+    } catch (failure) {
+        if (!request.signal.aborted) error.value = describeError(failure, 'LOAD_FAILED');
     } finally {
         if (!request.signal.aborted) versionLoading.value = false;
     }
@@ -67,19 +69,18 @@ function clearPreview() {
     preview.value = undefined;
     confirming.value = false;
     versionLoading.value = false;
-    error.value = '';
+    error.value = undefined;
 }
 
 async function restore() {
     if (!preview.value || restoring.value) return;
     restoring.value = true;
-    error.value = '';
+    error.value = undefined;
     try {
         await props.restore(preview.value);
         clearPreview();
     } catch (failure) {
-        error.value =
-            failure instanceof Error ? failure.message : 'Не удалось восстановить версию.';
+        error.value = describeError(failure, 'SAVE_FAILED');
     } finally {
         restoring.value = false;
     }
@@ -111,6 +112,7 @@ onScopeDispose(() => {
 <template>
     <AppDialog
         v-model="open"
+        :error-language="Boolean(error)"
         title="История версий"
         description="Сохранённые редакции этого сценария."
         side="right"
@@ -164,7 +166,9 @@ onScopeDispose(() => {
                 </li>
             </ul>
         </template>
-        <p v-if="error" class="studio-alert history-error" role="alert">{{ error }}</p>
+        <p v-if="error" class="studio-alert history-error" role="alert">
+            {{ translateError(error) }}
+        </p>
         <template #footer>
             <template v-if="preview">
                 <BaseButton

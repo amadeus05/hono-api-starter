@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onScopeDispose, ref, shallowRef, useId, watch } from 'vue';
+import { computed, onScopeDispose, ref, shallowRef, useId, watch } from 'vue';
 import { Upload } from '@lucide/vue';
-import { animationUploadError } from '../../api/animationsApi';
-import type { UploadProgress } from '../../api/http';
+import type { ErrorText, UploadProgress } from '../../api/http';
 import { toast } from '../../composables/useToast';
+import { describeError, translateError } from '../../format/apiErrors';
 import { animationFileAccept, animationFileLimit } from '../../models/Animation.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
@@ -27,15 +27,16 @@ const file = shallowRef<File>();
 const note = ref('');
 const loaded = ref(0);
 const sent = ref(false);
-const error = ref('');
-const fileErrors = ref<string[]>([]);
+const error = ref<ErrorText>();
+const fileError = ref<ErrorText>();
+const fileErrors = computed(() => (fileError.value ? [translateError(fileError.value)] : []));
 let transfer: AbortController | undefined;
 
 watch(open, () => {
     file.value = undefined;
     note.value = '';
-    error.value = '';
-    fileErrors.value = [];
+    error.value = undefined;
+    fileError.value = undefined;
 });
 
 onScopeDispose(() => transfer?.abort());
@@ -43,21 +44,24 @@ onScopeDispose(() => transfer?.abort());
 async function submit() {
     if (busy.value) return;
     const selected = file.value;
-    error.value = '';
-    fileErrors.value = [];
+    error.value = undefined;
+    fileError.value = undefined;
     if (!selected?.size) {
-        fileErrors.value = ['Выбери HTML-файл.'];
+        fileError.value = { code: 'HTML_REQUIRED' };
         return;
     }
     if (
         selected.name.trim().length > 180 ||
         !/^[^\x00-\x1f\x7f/\\]+\.html?$/i.test(selected.name.trim())
     ) {
-        fileErrors.value = ['Выбери файл .html или .htm с названием до 180 символов.'];
+        fileError.value = { code: 'HTML_FILENAME_INVALID' };
         return;
     }
     if (selected.size > animationFileLimit) {
-        fileErrors.value = ['HTML-файл должен быть не больше 20 МБ.'];
+        fileError.value = {
+            code: 'ATTACHMENT_TOO_LARGE',
+            params: { maxMiB: animationFileLimit / 1024 ** 2 },
+        };
         return;
     }
 
@@ -81,7 +85,10 @@ async function submit() {
         open.value = false;
         toast.success('Версия добавлена');
     } catch (failure) {
-        if (!request.signal.aborted) error.value = animationUploadError(failure);
+        if (!request.signal.aborted) {
+            const issue = describeError(failure, 'UPLOAD_FAILED');
+            error.value = issue.code === 'ATTACHMENT_FORMAT' ? { code: 'HTML_FORMAT' } : issue;
+        }
     } finally {
         busy.value = false;
         transfer = undefined;
@@ -90,7 +97,13 @@ async function submit() {
 </script>
 
 <template>
-    <AppDialog v-model="open" title="Загрузить версию" :description="label" :busy="busy">
+    <AppDialog
+        v-model="open"
+        title="Загрузить версию"
+        :description="label"
+        :busy="busy"
+        :error-language="Boolean(error || fileError)"
+    >
         <template #trigger><slot name="trigger" /></template>
         <form :id="formId" class="dialog-form" novalidate @submit.prevent="submit">
             <FilePicker
@@ -102,8 +115,8 @@ async function submit() {
                 :disabled="busy"
                 :errors="fileErrors"
                 @update:model-value="
-                    fileErrors = [];
-                    error = '';
+                    fileError = undefined;
+                    error = undefined;
                 "
             />
             <TextField
@@ -122,7 +135,7 @@ async function submit() {
                 label="Загрузка HTML"
                 saving-label="Сохраняем версию…"
             />
-            <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>
+            <p v-if="error" class="studio-alert" role="alert">{{ translateError(error) }}</p>
         </form>
         <template #footer>
             <BaseButton variant="secondary" :disabled="busy" @click="open = false"

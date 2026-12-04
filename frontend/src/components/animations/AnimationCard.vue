@@ -4,6 +4,7 @@ import { Clapperboard, History, Upload } from '@lucide/vue';
 import type { AnimationsApi } from '../../api/animationsApi';
 import type { UploadProgress } from '../../api/http';
 import { toast } from '../../composables/useToast';
+import { describeError } from '../../format/apiErrors';
 import type { AnimationVariant, AnimationVersion } from '../../models/Animation.model';
 import type { Script } from '../../models/Script.model';
 import AppDialog from '../ui/AppDialog.vue';
@@ -52,8 +53,8 @@ async function select(id: number) {
         await props.api.setCurrent(props.item.id, id);
         emit('currentChanged', props.item.id, id);
         toast.success('Текущая версия обновлена', 'v' + version.number);
-    } catch {
-        toast.error('Не удалось изменить текущую версию');
+    } catch (failure) {
+        toast.error(describeError(failure, 'SAVE_FAILED'));
     } finally {
         pendingId.value = undefined;
     }

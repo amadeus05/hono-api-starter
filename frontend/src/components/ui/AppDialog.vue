@@ -12,6 +12,7 @@ import {
 import { X } from '@lucide/vue';
 import { inject, provide } from 'vue';
 import BaseButton from './BaseButton.vue';
+import ErrorLanguageButton from './ErrorLanguageButton.vue';
 
 const open = defineModel<boolean>({ required: true });
 const depth = inject('studio-dialog-depth', 0);
@@ -24,6 +25,7 @@ withDefaults(
         side?: 'center' | 'left' | 'right';
         size?: 'wide';
         busy?: boolean;
+        errorLanguage?: boolean;
     }>(),
     { side: 'center' },
 );
@@ -49,17 +51,20 @@ function updateOpen(value: boolean) {
                             description
                         }}</DialogDescription>
                     </div>
-                    <DialogClose as-child>
-                        <BaseButton
-                            variant="ghost"
-                            size="sm"
-                            icon-only
-                            aria-label="Закрыть"
-                            :disabled="busy"
-                        >
-                            <template #leading><X /></template>
-                        </BaseButton>
-                    </DialogClose>
+                    <div class="dialog-head-actions">
+                        <ErrorLanguageButton v-if="errorLanguage" />
+                        <DialogClose as-child>
+                            <BaseButton
+                                variant="ghost"
+                                size="sm"
+                                icon-only
+                                aria-label="Закрыть"
+                                :disabled="busy"
+                            >
+                                <template #leading><X /></template>
+                            </BaseButton>
+                        </DialogClose>
+                    </div>
                 </header>
                 <div v-if="$slots.default" class="dialog-body"><slot /></div>
                 <footer v-if="$slots.footer" class="dialog-actions">

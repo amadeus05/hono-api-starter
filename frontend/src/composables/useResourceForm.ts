@@ -9,8 +9,9 @@ import {
 } from 'vue';
 import type { ZodType } from 'zod';
 import type { CrudApi, ResourceId } from '../api/crud';
-import { ApiError } from '../api/http';
-import { apiFieldErrors, zodErrors, type FormErrors } from '../validation/errors';
+import type { ErrorText } from '../api/http';
+import { describeError, translateError } from '../format/apiErrors';
+import { apiFieldErrors, useFormErrors, zodErrors } from '../validation/errors';
 import { withPageLoading } from './usePageLoader';
 
 type FormOptions<T, TForm, TParsed, TStore, TUpdate> = {
@@ -38,9 +39,11 @@ export function useResourceForm<
     const ready = ref(false);
     const loading = ref(false);
     const saving = ref(false);
-    const loadError = ref('');
-    const error = ref('');
-    const errors = ref<FormErrors>({});
+    const loadFailure = ref<ErrorText>();
+    const saveFailure = ref<ErrorText>();
+    const loadError = computed(() => (loadFailure.value ? translateError(loadFailure.value) : ''));
+    const error = computed(() => (saveFailure.value ? translateError(saveFailure.value) : ''));
+    const { issues, errors, clearError } = useFormErrors();
     const id = computed(() => toValue(options.id));
     const isEdit = computed(() => id.value !== null);
     let active: AbortController | undefined;
@@ -54,9 +57,9 @@ export function useResourceForm<
         ready.value = requestedId === null;
         loading.value = requestedId !== null;
         saving.value = false;
-        loadError.value = '';
-        error.value = '';
-        errors.value = {};
+        loadFailure.value = undefined;
+        saveFailure.value = undefined;
+        issues.value = {};
         if (requestedId === null) return;
         try {
             const entity = await withPageLoading(() =>
@@ -67,8 +70,7 @@ export function useResourceForm<
             ready.value = true;
         } catch (failure) {
             if (!context.signal.aborted) {
-                loadError.value =
-                    failure instanceof Error ? failure.message : 'Не удалось открыть запись.';
+                loadFailure.value = describeError(failure, 'LOAD_FAILED');
             }
         } finally {
             if (active === context && !context.signal.aborted) loading.value = false;
@@ -79,9 +81,9 @@ export function useResourceForm<
         const context = active;
         if (!ready.value || saving.value || !context) return;
         const requestedId = id.value;
-        error.value = '';
+        saveFailure.value = undefined;
         const parsed = options.schema.safeParse(form.value);
-        errors.value = parsed.success ? {} : zodErrors(parsed.error.issues);
+        issues.value = parsed.success ? {} : zodErrors(parsed.error.issues);
         if (!parsed.success) return;
 
         saving.value = true;
@@ -95,13 +97,9 @@ export function useResourceForm<
             return isCurrent() ? result : undefined;
         } catch (failure) {
             if (!isCurrent()) return;
-            if (failure instanceof ApiError && failure.status === 422) {
-                errors.value = apiFieldErrors(failure.fieldErrors, options.mapField);
-            }
-            if (!Object.keys(errors.value).length) {
-                error.value =
-                    failure instanceof Error ? failure.message : 'Не удалось сохранить запись.';
-            }
+            issues.value = apiFieldErrors(failure, options.mapField);
+            if (!Object.keys(issues.value).length)
+                saveFailure.value = describeError(failure, 'SAVE_FAILED');
         } finally {
             if (isCurrent()) saving.value = false;
         }
@@ -126,8 +124,6 @@ export function useResourceForm<
         saving,
         load,
         save,
-        clearError(field: string) {
-            delete errors.value[field];
-        },
+        clearError,
     };
 }

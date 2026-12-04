@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
 import { z } from 'zod';
+import type { ErrorText } from '../../api/http';
 import { toast } from '../../composables/useToast';
+import { describeError, translateError } from '../../format/apiErrors';
 import type { Attachment, AttachmentUpdate } from '../../models/Attachment.model';
 import type { Script } from '../../models/Script.model';
-import { zodErrors, type FormErrors } from '../../validation/errors';
+import { apiFieldErrors, useFormErrors, zodErrors } from '../../validation/errors';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import TextField from '../ui/TextField.vue';
@@ -31,21 +33,24 @@ const formId = useId();
 const values = ({ name, note, variantId }: Attachment) => ({ name, note, variantId });
 const form = ref(values(props.item));
 const saving = ref(false);
-const errors = ref<FormErrors>({});
-const error = ref('');
+const { issues, errors, clearError } = useFormErrors();
+const requestError = ref<ErrorText>();
+const error = computed(() =>
+    requestError.value ? translateError(requestError.value) : errors.value.root?.[0],
+);
 
 watch(open, (visible) => {
     if (!visible) return;
     form.value = values(props.item);
-    errors.value = {};
-    error.value = '';
+    issues.value = {};
+    requestError.value = undefined;
 });
 
 async function save() {
     if (saving.value) return;
-    error.value = '';
+    requestError.value = undefined;
     const parsed = schema.safeParse(form.value);
-    errors.value = parsed.success ? {} : zodErrors(parsed.error.issues);
+    issues.value = parsed.success ? {} : zodErrors(parsed.error.issues);
     if (!parsed.success) return;
     const { name, note, variantId } = parsed.data;
     const changed: AttachmentUpdate = {};
@@ -63,8 +68,15 @@ async function save() {
         emit('updated', saved);
         open.value = false;
         toast.success('Материал обновлён');
-    } catch {
-        error.value = 'Не удалось сохранить материал.';
+    } catch (failure) {
+        issues.value = apiFieldErrors(failure);
+        if (
+            !Object.keys(issues.value).some(
+                (field) => field === 'name' || field === 'note' || field === 'root',
+            )
+        ) {
+            requestError.value = describeError(failure, 'SAVE_FAILED');
+        }
     } finally {
         saving.value = false;
     }
@@ -77,6 +89,7 @@ async function save() {
         title="Изменить материал"
         description="Название, заметка и привязка файла."
         :busy="saving"
+        :error-language="Boolean(error || Object.keys(errors).length)"
     >
         <template v-if="$slots.trigger" #trigger><slot name="trigger" /></template>
         <form :id="formId" class="dialog-form" novalidate @submit.prevent="save">
@@ -88,7 +101,7 @@ async function save() {
                 required
                 :disabled="saving"
                 :errors="errors.name"
-                @update:model-value="delete errors.name"
+                @update:model-value="clearError('name')"
             />
             <TextField
                 v-model="form.note"
@@ -99,7 +112,7 @@ async function save() {
                 maxlength="1000"
                 :disabled="saving"
                 :errors="errors.note"
-                @update:model-value="delete errors.note"
+                @update:model-value="clearError('note')"
             />
             <ScriptScopeField v-model="form.variantId" :scripts="scripts" :disabled="saving" />
             <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>

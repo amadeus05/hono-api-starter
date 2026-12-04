@@ -95,3 +95,34 @@
 .metadata-row-actions {
     flex: none;
 }
+
+.catalog-panel {
+    margin-top: 20px;
+    padding: clamp(16px, 3vw, 24px);
+}
+
+.catalog-search {
+    flex: 1 1 210px;
+    max-width: 370px;
+}
+
+.catalog-entries,
+.catalog-status {
+    margin-top: 12px;
+}
+
+.catalog-entry-copy {
+    display: grid;
+    min-width: 0;
+    gap: 3px;
+    overflow-wrap: anywhere;
+}
+
+.catalog-entry-copy small {
+    color: var(--muted);
+}
+
+.catalog-tag {
+    justify-self: start;
+    font-size: 12px;
+}

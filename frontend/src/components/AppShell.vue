@@ -5,12 +5,14 @@ import {
     Check,
     Clapperboard,
     Inbox,
+    Layers3,
     Lightbulb,
     LogOut,
     PanelsTopLeft,
     Pencil,
     Plus,
     Sparkles,
+    Tag,
 } from '@lucide/vue';
 import { Routes } from '../router/routes';
 import { stageOptions } from '../models/Idea.model';
@@ -48,8 +50,22 @@ async function logout() {
 }
 
 function signedIn() {
-    if (route.name === Routes.idea && route.query.demo !== '1') return;
-    void router.replace({ name: Routes.library });
+    if (route.name === Routes.idea && route.query.demo === '1') {
+        void router.replace({ name: Routes.library });
+    } else if (route.name === Routes.library && (route.query.tagId || route.query.fieldId)) {
+        void router.replace({
+            query: {
+                ...route.query,
+                tagId: undefined,
+                tagScope: undefined,
+                fieldId: undefined,
+                fieldScope: undefined,
+                fieldValue: undefined,
+                fieldMin: undefined,
+                fieldMax: undefined,
+            },
+        });
+    }
 }
 </script>
 
@@ -107,6 +123,24 @@ function signedIn() {
                         <template #leading><PanelsTopLeft /></template>Все идеи
                     </BaseButton>
                 </RouterLink>
+                <BaseButton
+                    variant="navigation"
+                    block
+                    :to="{ name: Routes.tags }"
+                    :aria-current="route.name === Routes.tags ? 'page' : undefined"
+                    @click="sidebarOpen = false"
+                >
+                    <template #leading><Tag /></template>Теги
+                </BaseButton>
+                <BaseButton
+                    variant="navigation"
+                    block
+                    :to="{ name: Routes.fields }"
+                    :aria-current="route.name === Routes.fields ? 'page' : undefined"
+                    @click="sidebarOpen = false"
+                >
+                    <template #leading><Layers3 /></template>Кастомные поля
+                </BaseButton>
                 <p class="studio-nav-caption">Этапы</p>
                 <RouterLink
                     v-for="stage in sidebarStages"

@@ -3,13 +3,11 @@ import { computed, ref, watch } from 'vue';
 import { Check, Pencil, Plus, Tag as TagIcon, Trash2 } from '@lucide/vue';
 import type { MetadataApi } from '../../api/metadataApi';
 import { toast } from '../../composables/useToast';
-import type { Tag } from '../../models/Idea.model';
+import type { Tag, TagDraft } from '../../models/Idea.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import BaseSelect from '../ui/BaseSelect.vue';
 import ConfirmDialog from '../ui/ConfirmDialog.vue';
-import FieldShell from '../ui/FieldShell.vue';
-import TextField from '../ui/TextField.vue';
+import TagFields from './TagFields.vue';
 import '../../styles/metadata.css';
 
 const open = defineModel<boolean>({ required: true });
@@ -20,14 +18,6 @@ const props = defineProps<{
     apply: (ids: number[]) => Promise<void>;
 }>();
 const emit = defineEmits<{ tagChanged: [id: number, updated?: Tag] }>();
-const colors = [
-    { value: 'violet', label: 'Фиолетовый' },
-    { value: 'blue', label: 'Синий' },
-    { value: 'green', label: 'Зелёный' },
-    { value: 'orange', label: 'Оранжевый' },
-    { value: 'pink', label: 'Розовый' },
-    { value: 'gray', label: 'Серый' },
-];
 const tags = ref<Tag[]>([]);
 const selected = ref<number[]>([]);
 const loadAttempt = ref(0);
@@ -36,7 +26,8 @@ const loadError = ref(false);
 const busy = ref(false);
 const error = ref('');
 const draftError = ref('');
-const draft = ref<{ id?: number; name: string; color: string }>();
+const draft = ref<TagDraft>();
+const editingId = ref<number>();
 const pendingDelete = ref<Tag>();
 const deleteOpen = ref(false);
 const changed = computed(
@@ -78,12 +69,14 @@ function toggle(id: number) {
 
 function edit(tag?: Tag) {
     draftError.value = '';
-    draft.value = tag ? { ...tag } : { name: '', color: 'violet' };
+    editingId.value = tag?.id;
+    draft.value = { name: tag?.name ?? '', color: tag?.color ?? 'violet' };
 }
 
 async function saveTag() {
     if (busy.value || !draft.value) return;
-    const { id, name, color } = draft.value;
+    const id = editingId.value;
+    const { name, color } = draft.value;
     if (!name.trim()) {
         draftError.value = 'Введи название тега.';
         return;
@@ -168,30 +161,14 @@ async function apply() {
                     @submit.prevent="saveTag"
                 >
                     <h3 class="panel-title">
-                        {{ draft.id ? 'Редактирование тега' : 'Новый тег' }}
+                        {{ editingId ? 'Редактирование тега' : 'Новый тег' }}
                     </h3>
-                    <TextField
-                        v-model="draft.name"
-                        label="Название"
-                        maxlength="40"
-                        placeholder="Например, фантастика"
-                        :errors="draftError ? [draftError] : undefined"
+                    <TagFields
+                        v-model="draft"
+                        :error="draftError"
                         :disabled="busy"
-                        required
-                        @update:model-value="draftError = ''"
+                        @change="draftError = ''"
                     />
-                    <FieldShell label="Цвет" v-slot="{ control }">
-                        <BaseSelect
-                            v-model="draft.color"
-                            v-bind="control"
-                            :options="colors"
-                            :disabled="busy"
-                        >
-                            <template #leading
-                                ><span class="idea-tag metadata-color" :data-color="draft.color"
-                            /></template>
-                        </BaseSelect>
-                    </FieldShell>
                     <div class="metadata-inline-actions">
                         <BaseButton
                             variant="secondary"
@@ -201,7 +178,7 @@ async function apply() {
                             >Отмена</BaseButton
                         >
                         <BaseButton type="submit" size="sm" :loading="busy">{{
-                            draft.id ? 'Сохранить тег' : 'Создать тег'
+                            editingId ? 'Сохранить тег' : 'Создать тег'
                         }}</BaseButton>
                     </div>
                 </form>

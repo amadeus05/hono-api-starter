@@ -1,1 +1,7 @@
-export const Routes = { library: 'library', idea: 'idea', notFound: 'not-found' } as const;
+export const Routes = {
+    library: 'library',
+    idea: 'idea',
+    tags: 'tags',
+    fields: 'fields',
+    notFound: 'not-found',
+} as const;

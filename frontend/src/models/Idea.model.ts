@@ -22,6 +22,7 @@ export type IdeaSort = (typeof sortOptions)[number]['value'];
 
 export type Scope = 'idea' | 'attachment';
 export type Tag = { id: number; name: string; color: string };
+export type TagDraft = Omit<Tag, 'id'>;
 export const fieldKinds = ['text', 'number', 'date', 'boolean', 'select', 'link'] as const;
 export type Field = {
     id: number;

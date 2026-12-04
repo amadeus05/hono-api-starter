@@ -3,6 +3,8 @@ import { startPageLoading } from '../composables/usePageLoader';
 import { toast } from '../composables/useToast';
 import { Routes } from './routes';
 
+const catalog = () => import('../views/MetadataCatalogView.vue');
+
 export const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
@@ -17,6 +19,20 @@ export const router = createRouter({
             name: Routes.idea,
             component: () => import('../views/IdeaDetailView.vue'),
             meta: { title: 'Идея' },
+        },
+        {
+            path: '/tags',
+            name: Routes.tags,
+            component: catalog,
+            props: { kind: 'tags' },
+            meta: { title: 'Теги' },
+        },
+        {
+            path: '/fields',
+            name: Routes.fields,
+            component: catalog,
+            props: { kind: 'fields' },
+            meta: { title: 'Кастомные поля' },
         },
         {
             path: '/:pathMatch(.*)*',

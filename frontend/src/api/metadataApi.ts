@@ -4,12 +4,14 @@ import {
     fieldKinds,
     type Field,
     type FieldChanges,
+    type FieldDefinition,
     type Idea,
     type Tag,
+    type TagDraft,
 } from '../models/Idea.model';
 
-type TagDraft = Omit<Tag, 'id'>;
 const tagPath = (id: number) => '/tags/' + id;
+const fieldPath = (id: number) => '/fields/' + id;
 
 export function createMetadataApi(demo: boolean) {
     return {
@@ -38,6 +40,18 @@ export function createMetadataApi(demo: boolean) {
         async deleteTag(id: number): Promise<void> {
             if (demo) await demoStudio.deleteTag(id);
             else await studioHttp.empty(tagPath(id), { method: 'DELETE' });
+        },
+        async createField(json: FieldDefinition): Promise<Field> {
+            if (!demo) return studioHttp.json('/fields', { method: 'POST', json });
+            return { ...(await demoStudio.createField(json)), kind: json.kind };
+        },
+        async renameField(id: number, name: string): Promise<void> {
+            if (demo) await demoStudio.renameField(id, name);
+            else await studioHttp.empty(fieldPath(id), { method: 'PATCH', json: { name } });
+        },
+        async deleteField(id: number): Promise<void> {
+            if (demo) await demoStudio.deleteField(id);
+            else await studioHttp.empty(fieldPath(id), { method: 'DELETE' });
         },
         setIdeaTags(id: number, tagIds: number[]): Promise<Idea> {
             return demo

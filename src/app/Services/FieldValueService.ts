@@ -225,7 +225,9 @@ export class FieldValueService {
             }
         } else if (fieldMin !== undefined || fieldMax !== undefined) {
             if (field.kind !== 'number' && field.kind !== 'date')
-                throw AppException.unprocessable('This field does not support ranges');
+                throw new AppException('This field does not support ranges', 422, undefined, {
+                    code: 'FIELD_RANGE_UNSUPPORTED',
+                });
             const column = field.kind === 'number' ? table.numberValue : table.textValue;
             const decode = (value: string) => {
                 const encoded = encodeFieldValue(
@@ -237,7 +239,10 @@ export class FieldValueService {
             const minimum = fieldMin === undefined ? undefined : decode(fieldMin);
             const maximum = fieldMax === undefined ? undefined : decode(fieldMax);
             if (minimum !== undefined && maximum !== undefined && minimum > maximum) {
-                throw AppException.unprocessable('Minimum must not exceed maximum');
+                throw new AppException('Minimum must not exceed maximum', 422, undefined, {
+                    code: 'FIELD_RANGE_INVALID',
+                    params: { min: minimum, max: maximum },
+                });
             }
             if (minimum !== undefined) conditions.push(gte(column, minimum));
             if (maximum !== undefined) conditions.push(lte(column, maximum));

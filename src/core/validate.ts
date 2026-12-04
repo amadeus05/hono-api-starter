@@ -34,6 +34,7 @@ function describeIssue(issue: ZodIssue): ErrorDetail {
                     min: Number(issue.minimum),
                     inclusive: issue.inclusive,
                     exact: issue.exact ?? false,
+                    ...(issue.type === 'string' ? {} : { kind: issue.type }),
                 },
             };
         case 'too_big':
@@ -43,12 +44,23 @@ function describeIssue(issue: ZodIssue): ErrorDetail {
                     max: Number(issue.maximum),
                     inclusive: issue.inclusive,
                     exact: issue.exact ?? false,
+                    ...(issue.type === 'string' ? {} : { kind: issue.type }),
                 },
             };
         case 'invalid_type':
             return issue.received === 'undefined'
                 ? { code: 'REQUIRED' }
                 : { code: 'INVALID_TYPE', params: { expected: issue.expected } };
+        case 'invalid_string':
+            if (issue.validation === 'email') return { code: 'INVALID_EMAIL' };
+            if (issue.validation === 'url') return { code: 'INVALID_URL' };
+            return { code: 'INVALID_STRING' };
+        case 'custom': {
+            const code = issue.params?.errorCode;
+            return typeof code === 'string'
+                ? { code, params: issue.params?.errorParams }
+                : { code: 'CUSTOM' };
+        }
         default:
             return { code: issue.code.toUpperCase() };
     }

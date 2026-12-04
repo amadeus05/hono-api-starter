@@ -113,9 +113,12 @@ it('rejects mislabeled files, limits uploads, and isolates served SVGs', async (
     const html = new TextEncoder().encode('<html>not an SVG</html>');
     expect((await upload(ideaId, owner, 'wrong.svg', html)).status).toBe(415);
     expect((await upload(ideaId, owner, 'animation.html', html)).status).toBe(415);
-    expect(
-        (await upload(ideaId, owner, 'large.svg', new Uint8Array(2 * 1024 * 1024 + 1))).status,
-    ).toBe(413);
+    const oversized = await upload(ideaId, owner, 'large.svg', new Uint8Array(2 * 1024 * 1024 + 1));
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({
+        code: 'ATTACHMENT_TOO_LARGE',
+        params: { maxMiB: 2 },
+    });
     expect(await readdir(test.container.config.MEDIA_DIRECTORY)).toEqual([]);
 
     const svg = new TextEncoder().encode(

@@ -39,6 +39,7 @@ export const IdeaQuerySchema = z
         {
             message: 'Choose a field and provide either an exact value or a range',
             path: ['fieldId'],
+            params: { errorCode: 'FIELD_FILTER_INVALID' },
         },
     );
 
@@ -48,7 +49,7 @@ export const TagSchema = z.object({
 });
 export const UpdateTagSchema = TagSchema.partial().refine(
     ({ name, color }) => name !== undefined || color !== undefined,
-    { message: 'Provide a tag name or color' },
+    { message: 'Provide a tag name or color', params: { errorCode: 'TAG_UPDATE_EMPTY' } },
 );
 export const IdeaTagsSchema = z.object({
     tagIds: z.array(z.number().int().positive().safe()).max(50),
@@ -69,6 +70,7 @@ export const UpdateScriptSchema = RevisionSchema.extend({
     label: label.optional(),
 }).refine((value) => value.draftText !== undefined || value.label !== undefined, {
     message: 'Provide a draft text or label to update',
+    params: { errorCode: 'SCRIPT_UPDATE_EMPTY' },
 });
 
 export const SaveVersionSchema = RevisionSchema.extend({ label });

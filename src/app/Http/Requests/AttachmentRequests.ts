@@ -23,7 +23,10 @@ export const AttachmentUpdateSchema = z
         note: note.optional(),
         variantId: variantId.nullable().optional(),
     })
-    .refine((value) => Object.keys(value).length > 0, 'Provide a file name, note, or scenario');
+    .refine((value) => Object.keys(value).length > 0, {
+        message: 'Provide a file name, note, or scenario',
+        params: { errorCode: 'ATTACHMENT_UPDATE_EMPTY' },
+    });
 
 export type AttachmentUpload = z.infer<typeof AttachmentUploadSchema>;
 export type AttachmentUpdate = z.infer<typeof AttachmentUpdateSchema>;

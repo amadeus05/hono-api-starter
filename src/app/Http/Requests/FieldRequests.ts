@@ -19,6 +19,7 @@ export const FieldWriteSchema = z
                 code: z.ZodIssueCode.custom,
                 path: ['options'],
                 message: 'Provide unique choices',
+                params: { errorCode: 'FIELD_CHOICES_REQUIRED' },
             });
         }
         if (kind !== 'select' && options.length) {
@@ -26,6 +27,7 @@ export const FieldWriteSchema = z
                 code: z.ZodIssueCode.custom,
                 path: ['options'],
                 message: 'Choices require a selection field',
+                params: { errorCode: 'FIELD_CHOICES_UNSUPPORTED' },
             });
         }
     });
@@ -55,7 +57,11 @@ export const IdeaFieldsSchema = z
             ];
             return new Set(ids).size === ids.length;
         },
-        { message: 'A field may only be supplied once', path: ['values'] },
+        {
+            message: 'A field may only be supplied once',
+            path: ['values'],
+            params: { errorCode: 'FIELD_UPDATE_DUPLICATE' },
+        },
     );
 
 export type FieldWriteDto = z.infer<typeof FieldWriteSchema>;

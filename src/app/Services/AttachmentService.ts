@@ -66,7 +66,9 @@ export class AttachmentService {
         const format = formatFor(name);
         if (Number(request.headers.get('Content-Length')) > format.limit)
             throw attachmentTooLarge(format.limit);
-        if (!request.body) throw AppException.badRequest('A file is required');
+        if (!request.body) {
+            throw new AppException('A file is required', 400, undefined, { code: 'FILE_REQUIRED' });
+        }
         await this.assertTarget(this.db, ownerId, ideaId, variantId);
         const fileName = crypto.randomUUID();
         const file = { disk: this.container.config.MEDIA_STORAGE, fileName, mimeType: format.mime };

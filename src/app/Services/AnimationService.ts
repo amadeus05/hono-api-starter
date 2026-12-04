@@ -91,7 +91,11 @@ export class AnimationService {
         await this.requireAnimation(this.db, ownerId, ideaId, animationId);
         if (Number(request.headers.get('Content-Length')) > htmlFormat.limit)
             throw attachmentTooLarge(htmlFormat.limit);
-        if (!request.body) throw AppException.badRequest('An HTML file is required');
+        if (!request.body) {
+            throw new AppException('An HTML file is required', 400, undefined, {
+                code: 'HTML_REQUIRED',
+            });
+        }
         const file = {
             disk: this.container.config.MEDIA_STORAGE,
             fileName: crypto.randomUUID(),

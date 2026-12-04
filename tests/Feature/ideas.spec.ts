@@ -9,6 +9,54 @@ beforeEach(async () => {
     test = await testApp();
 });
 
+it('returns stable codes, parameters and legacy messages for API errors', async () => {
+    const owner = await register('ErrorContract');
+    const unauthorized = await request('/ideas');
+    expect(unauthorized.status).toBe(401);
+    expect(await unauthorized.json()).toMatchObject({ code: 'UNAUTHORIZED' });
+
+    const invalid = await request('/ideas', owner, 'POST', {
+        workingTitle: '',
+        titleVariants: [''],
+    });
+    expect(invalid.status).toBe(422);
+    expect(await invalid.json()).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        errors: { 'titleVariants.0': [expect.any(String)] },
+        fieldErrors: {
+            'titleVariants.0': [
+                { code: 'TOO_SHORT', params: { min: 1, inclusive: true, exact: false } },
+            ],
+        },
+    });
+
+    const invalidChoices = await request('/fields', owner, 'POST', {
+        name: 'Topics',
+        kind: 'select',
+    });
+    expect(invalidChoices.status).toBe(422);
+    expect(await invalidChoices.json()).toMatchObject({
+        fieldErrors: { options: [{ code: 'FIELD_CHOICES_REQUIRED' }] },
+    });
+
+    const field = await (
+        await request('/fields', owner, 'POST', { name: 'Duration', kind: 'number' })
+    ).json();
+    const reversed = await request(`/ideas?fieldId=${field.id}&fieldMin=42&fieldMax=12`, owner);
+    expect(reversed.status).toBe(422);
+    expect(await reversed.json()).toMatchObject({
+        code: 'FIELD_RANGE_INVALID',
+        params: { min: 42, max: 12 },
+    });
+
+    const oversized = await request('/ideas', owner, 'POST', { workingTitle: 'x'.repeat(70_000) });
+    expect(oversized.status).toBe(413);
+    expect(await oversized.json()).toMatchObject({
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body is too large',
+    });
+});
+
 it('summarizes ideas by stage for the signed-in owner', async () => {
     const owner = await register('SummaryOwner');
     const other = await register('SummaryOther');

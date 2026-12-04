@@ -1,6 +1,7 @@
 import { z, ZodTypeAny } from 'zod';
 import { eq, ne, and } from 'drizzle-orm';
 import type { AnySqliteDatabase } from './BaseCrudService';
+import type { ErrorParams } from './AppException';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
@@ -26,6 +27,8 @@ export const databaseContext = new DatabaseContextScope();
 
 export interface RuleOptions {
     message?: string;
+    code?: string;
+    params?: ErrorParams;
 }
 
 export interface UniqueOptions extends RuleOptions {
@@ -68,6 +71,10 @@ export class Rule {
             },
             {
                 message: options?.message ?? 'Выбранное значение не существует',
+                params: {
+                    errorCode: options?.code ?? 'VALUE_NOT_FOUND',
+                    errorParams: options?.params,
+                },
             },
         );
     }
@@ -116,6 +123,10 @@ export class Rule {
             },
             {
                 message: options?.message ?? 'Такое значение уже занято',
+                params: {
+                    errorCode: options?.code ?? 'VALUE_NOT_UNIQUE',
+                    errorParams: options?.params,
+                },
             },
         );
     }

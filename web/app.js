@@ -494,8 +494,36 @@ async function readyToLeave() {
     return true;
 }
 
-async function viewLibrary(status = filters.status, clearSearch = false) {
-    if (!(await readyToLeave())) return;
+function readIdeaLocation() {
+    const params = new URL(window.location.href).searchParams;
+    const id = (key) => {
+        const value = Number(params.get(key));
+        return Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+    return {
+        ideaId: id('idea'),
+        scriptId: id('script'),
+        materials: params.get('view') === 'materials',
+        history: params.get('versions') === '1',
+        guest: params.get('demo') === '1',
+    };
+}
+
+function saveIdeaLocation(method = 'replaceState') {
+    const url = new URL(window.location.href);
+    for (const key of ['idea', 'script', 'view', 'versions', 'demo']) url.searchParams.delete(key);
+    if (idea) {
+        url.searchParams.set('idea', idea.id);
+        if (editor) url.searchParams.set('script', editor.id);
+        if (materialsOpen) url.searchParams.set('view', 'materials');
+        if (historyOpen) url.searchParams.set('versions', '1');
+        if (!user) url.searchParams.set('demo', '1');
+    }
+    if (url.href !== window.location.href) window.history[method](null, '', url);
+}
+
+async function viewLibrary(status = filters.status, clearSearch = false, navigation = 'pushState') {
+    if (!(await readyToLeave())) return false;
     ++loadId;
     clearTimeout(searchTimer);
     idea = null;
@@ -509,21 +537,62 @@ async function viewLibrary(status = filters.status, clearSearch = false) {
         filters.tag = null;
         filters.field = null;
     }
+    saveIdeaLocation(navigation);
     render();
+    return true;
 }
 
-async function openIdea(id) {
-    if (!(await readyToLeave())) return;
+async function openIdea(id, location = {}, navigation = 'pushState') {
+    if (!(await readyToLeave())) return false;
     const stamp = ++loadId;
     const [item, scripts] = await Promise.all([client.idea(id), client.scripts(id)]);
-    if (stamp !== loadId) return;
+    if (stamp !== loadId) return false;
+    const selected = scripts.data.find((item) => item.id === location.scriptId) || scripts.data[0];
+    const versions =
+        location.history && selected
+            ? await client.versions(id, selected.id).catch(() => null)
+            : null;
+    if (stamp !== loadId) return false;
     idea = item;
     variants = scripts.data;
-    editor = variants.length ? newEditor(variants[0]) : null;
-    historyOpen = false;
-    materialsOpen = false;
+    editor = selected ? newEditor(selected) : null;
+    historyOpen = Boolean(versions);
+    history = versions?.data || [];
+    materialsOpen = Boolean(location.materials);
+    saveIdeaLocation(navigation);
     render();
-    document.querySelector('#main').focus();
+    document.querySelector('#main').focus({ preventScroll: navigation === 'replaceState' });
+    return true;
+}
+
+async function restoreIdeaLocation() {
+    const location = readIdeaLocation();
+    if (!location.ideaId || (location.guest && user)) {
+        if (!(await viewLibrary(filters.status, false, 'replaceState'))) saveIdeaLocation();
+        return;
+    }
+    if (!location.guest && !user) {
+        render();
+        authForm();
+        return;
+    }
+    try {
+        if (!(await openIdea(location.ideaId, location, 'replaceState'))) saveIdeaLocation();
+    } catch (error) {
+        if (error.status === 401) {
+            render();
+            authForm();
+            return;
+        }
+        if (error.status === 404) {
+            await viewLibrary(filters.status, false, 'replaceState');
+            notify('Эта идея больше недоступна.');
+        } else {
+            app.innerHTML = shell();
+            document.querySelector('#main').innerHTML =
+                `<div class="page">${empty('Не удалось открыть идею', escape(message(error)), 'retry-idea-location', 'Повторить')}</div>`;
+        }
+    }
 }
 
 async function selectScript(id) {
@@ -537,6 +606,7 @@ async function selectScript(id) {
     if (stamp !== loadId || idea?.id !== ideaId) return;
     editor = newEditor(variant);
     if (versions) history = versions.data;
+    saveIdeaLocation('pushState');
     render();
     document.querySelector('#draft').focus();
 }
@@ -544,6 +614,7 @@ async function selectScript(id) {
 window.addEventListener('beforeunload', (event) => {
     if (editor && editor.draft !== editor.saved) event.preventDefault();
 });
+window.addEventListener('popstate', () => void restoreIdeaLocation());
 
 function closeDialog() {
     ++dialogRevision;
@@ -912,6 +983,7 @@ async function toggleHistory() {
             throw error;
         }
     }
+    saveIdeaLocation();
     render();
 }
 
@@ -930,6 +1002,7 @@ async function snapshot() {
                 });
                 await refreshHistory();
                 historyOpen = true;
+                saveIdeaLocation();
                 render();
                 notify('Версия сохранена');
             },
@@ -1034,10 +1107,12 @@ function authForm(register = false) {
                 sessionStorage.setItem(tokenKey, token);
                 client = liveClient(token);
                 user = profile;
-                if (continuation) {
+                if (continuation && idea) {
                     if (editor) await save(editor);
                     render();
-                } else await viewLibrary('', true);
+                } else if (readIdeaLocation().ideaId && !readIdeaLocation().guest) {
+                    await restoreIdeaLocation();
+                } else await viewLibrary('', true, 'replaceState');
             },
         },
     );
@@ -1048,7 +1123,7 @@ async function logout() {
     sessionStorage.removeItem(tokenKey);
     user = null;
     client = demo;
-    await viewLibrary('', true);
+    await viewLibrary('', true, 'replaceState');
 }
 
 const fieldUI = createFieldUI({
@@ -1078,15 +1153,18 @@ const fieldUI = createFieldUI({
 });
 
 const actions = {
+    'retry-idea-location': restoreIdeaLocation,
     'idea-scripts': () => {
         if (!materialsOpen) return;
         materialsOpen = false;
+        saveIdeaLocation('pushState');
         render();
         document.querySelector('[data-action=idea-scripts]').focus();
     },
     'idea-materials': () => {
         if (materialsOpen) return;
         materialsOpen = true;
+        saveIdeaLocation('pushState');
         render();
         document.querySelector('[data-action=idea-materials]').focus();
     },
@@ -1221,8 +1299,9 @@ if (initialToken) {
         user = await request('/users/me', { token: initialToken });
         client = liveClient(initialToken);
     } catch (error) {
-        sessionStorage.removeItem(tokenKey);
+        if (error.status === 401) sessionStorage.removeItem(tokenKey);
         notify(message(error));
     }
 }
-render();
+if (readIdeaLocation().ideaId) await restoreIdeaLocation();
+else render();

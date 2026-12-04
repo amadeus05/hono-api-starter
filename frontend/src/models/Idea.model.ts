@@ -53,6 +53,7 @@ export function removeFieldValues(values: Record<number, FieldValue> | undefined
 export interface Idea {
     id: number;
     workingTitle: string;
+    titleVariants: string[];
     premise: string;
     notes: string;
     status: IdeaStatus;
@@ -64,7 +65,9 @@ export interface Idea {
 
 export type IdeaStore = Pick<Idea, 'workingTitle' | 'premise' | 'status'>;
 export type IdeaEdit = IdeaStore & Pick<Idea, 'notes'>;
-export type IdeaUpdate = Partial<IdeaEdit>;
+export type IdeaUpdate = Partial<IdeaEdit & Pick<Idea, 'titleVariants'>>;
+export const maxIdeaTitleVariants = 100;
+export const titleKey = (title: string) => title.trim().normalize('NFKC').toLowerCase();
 export type MetadataQuery = {
     tagId?: number;
     tagScope?: Scope;

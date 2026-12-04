@@ -21,6 +21,7 @@ const emit = defineEmits<{ change: [field: keyof IdeaStore] }>();
         required
         @update:model-value="emit('change', 'workingTitle')"
     />
+    <slot name="after-title" />
     <TextField
         v-model="form.premise"
         name="premise"

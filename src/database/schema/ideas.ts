@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { users } from './users';
 
 export const ideaStatuses = ['inbox', 'writing', 'ready', 'producing', 'published'] as const;
@@ -29,6 +29,24 @@ export const ideas = sqliteTable(
             table.ownerId,
             table.status,
             table.updatedAt,
+        ),
+    }),
+);
+
+export const ideaTitleVariants = sqliteTable(
+    'idea_title_variants',
+    {
+        id: integer('id').primaryKey({ autoIncrement: true }),
+        ideaId: integer('idea_id')
+            .notNull()
+            .references(() => ideas.id, { onDelete: 'cascade' }),
+        title: text('title').notNull(),
+        normalizedTitle: text('normalized_title').notNull(),
+    },
+    (table) => ({
+        uniqueTitle: uniqueIndex('idea_title_variants_idea_title_idx').on(
+            table.ideaId,
+            table.normalizedTitle,
         ),
     }),
 );

@@ -222,6 +222,7 @@ export function demoClient() {
     }
     const presentIdea = (idea) => ({
         ...idea,
+        titleVariants: [...(idea.titleVariants ?? [])],
         fields: { ...fieldValues.get(idea.id) },
         tags: tags
             .filter((tag) => assignments.get(idea.id)?.includes(tag.id))
@@ -230,6 +231,19 @@ export function demoClient() {
     let nextId = 7;
     const now = () => new Date().toISOString();
     const normalize = (name) => name.trim().normalize('NFKC').toLowerCase();
+    function otherTitles(primary, titles) {
+        const seen = new Set([normalize(primary)]);
+        const variants = [];
+        for (const title of titles) {
+            const name = title.trim();
+            const key = normalize(name);
+            if (!key || seen.has(key)) continue;
+            seen.add(key);
+            variants.push(name);
+        }
+        if (variants.length > 100) throw new ApiError(422, { code: 'TITLE_VARIANTS_LIMIT' });
+        return variants;
+    }
     function validateTag(name, id) {
         if (!name.trim()) throw new ApiError(422, { message: 'Введи название тега.' });
         if (tags.some((tag) => tag.id !== id && normalize(tag.name) === normalize(name))) {
@@ -278,7 +292,7 @@ export function demoClient() {
         );
         const hasTag = (record) => record.tags.some((tag) => tag.id === tagId);
         return (
-            [item.workingTitle, item.premise, ...metadata].some((text) =>
+            [item.workingTitle, item.premise, ...item.titleVariants, ...metadata].some((text) =>
                 normalize(text).includes(term),
             ) &&
             (!tagId || tagScope === 'attachment' || hasTag(item)) &&
@@ -439,6 +453,7 @@ export function demoClient() {
                 notes: '',
                 status: 'inbox',
                 ...body,
+                titleVariants: otherTitles(body.workingTitle, body.titleVariants ?? []),
                 id: nextId++,
                 createdAt: now(),
                 updatedAt: now(),
@@ -447,7 +462,12 @@ export function demoClient() {
             return presentIdea(item);
         },
         async updateIdea(id, body) {
-            return presentIdea(Object.assign(find(ideas, id), body, { updatedAt: now() }));
+            const idea = find(ideas, id);
+            const titleVariants = otherTitles(
+                body.workingTitle ?? idea.workingTitle,
+                body.titleVariants ?? idea.titleVariants ?? [],
+            );
+            return presentIdea(Object.assign(idea, body, { titleVariants, updatedAt: now() }));
         },
         async deleteIdea(id) {
             ideas.splice(ideas.indexOf(find(ideas, id)), 1);

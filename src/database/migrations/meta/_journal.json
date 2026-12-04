@@ -78,6 +78,13 @@
       "when": 1796366785680,
       "tag": "0010_animation_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1796404514708,
+      "tag": "0011_idea_title_variants",
+      "breakpoints": true
     }
   ]
 }

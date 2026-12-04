@@ -64,6 +64,83 @@ it('creates private ideas and validates search, status, sorting, and pagination'
     expect((await (await request(`/ideas?${query}`, owner)).json()).meta.total).toBe(0);
 });
 
+it('keeps previous idea titles on promotion and searches only the owner’s variants', async () => {
+    const owner = await register('TitlesOwner');
+    const other = await register('TitlesOther');
+    const id = await createIdea(owner, 'Остановка времени', 'writing');
+    const path = '/ideas/' + id;
+    expect(await (await request(path, owner)).json()).toMatchObject({ titleVariants: [] });
+
+    const renamed = await request(path, owner, 'PATCH', {
+        workingTitle: 'Тихий город',
+        titleVariants: [
+            'Закат без конца',
+            '  ЗАКАТ БЕЗ КОНЦА  ',
+            'Тихий город',
+            'Остановка времени',
+        ],
+    });
+    expect(renamed.status).toBe(200);
+    expect(await renamed.json()).toMatchObject({
+        workingTitle: 'Тихий город',
+        titleVariants: ['Закат без конца', 'Остановка времени'],
+    });
+    const another = await request('/ideas', other, 'POST', {
+        workingTitle: 'Другая идея',
+        titleVariants: ['Закат без конца'],
+        status: 'writing',
+    });
+    expect(another.status).toBe(201);
+    expect((await request(path, other, 'PATCH', { titleVariants: ['Подмена'] })).status).toBe(404);
+
+    const search = async (term: string) =>
+        (
+            await request(
+                '/ideas?' + new URLSearchParams({ search: term, status: 'writing' }),
+                owner,
+            )
+        ).json();
+    expect(await search('ЗАКАТ')).toMatchObject({
+        data: [{ id, workingTitle: 'Тихий город' }],
+        meta: { total: 1 },
+    });
+    expect(await search('ОСТАНОВКА')).toMatchObject({ data: [{ id }], meta: { total: 1 } });
+
+    const promotion = {
+        workingTitle: 'Закат без конца',
+        titleVariants: ['Остановка времени', 'Тихий город'],
+    };
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const saved = await request(path, owner, 'PATCH', promotion);
+        expect(saved.status).toBe(200);
+        expect(await saved.json()).toMatchObject({
+            workingTitle: 'Закат без конца',
+            titleVariants: ['Остановка времени', 'Тихий город'],
+        });
+    }
+    const cleared = await request(path, owner, 'PATCH', { titleVariants: [] });
+    expect(await cleared.json()).toMatchObject({
+        workingTitle: 'Закат без конца',
+        titleVariants: [],
+    });
+    expect(await search('ОСТАНОВКА')).toMatchObject({ data: [], meta: { total: 0 } });
+});
+
+it('keeps the existing idea when a title update exceeds the variant limit', async () => {
+    const owner = await register('TitlesLimit');
+    const id = await createIdea(owner, 'Основное название');
+    const path = '/ideas/' + id;
+    const rejected = await request(path, owner, 'PATCH', {
+        workingTitle: 'Новое название',
+        titleVariants: Array.from({ length: 101 }, (_, index) => 'Вариант ' + index),
+    });
+    expect(rejected.status).toBe(422);
+    expect(await (await request(path, owner)).json()).toMatchObject({
+        workingTitle: 'Основное название',
+        titleVariants: [],
+    });
+});
+
 it('manages private tags and filters ideas without affecting the count or other accounts', async () => {
     const owner = await register('Owner');
     const other = await register('Other');

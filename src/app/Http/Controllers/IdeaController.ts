@@ -40,9 +40,30 @@ class IdeaPolicy extends BasePolicy<Idea> {
 
 class IdeaResource extends BaseResource<IdeaWithDetails> {
     toJSON() {
-        const { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags, fields } =
-            this.raw;
-        return { id, workingTitle, premise, notes, status, createdAt, updatedAt, tags, fields };
+        const {
+            id,
+            workingTitle,
+            titleVariants,
+            premise,
+            notes,
+            status,
+            createdAt,
+            updatedAt,
+            tags,
+            fields,
+        } = this.raw;
+        return {
+            id,
+            workingTitle,
+            titleVariants,
+            premise,
+            notes,
+            status,
+            createdAt,
+            updatedAt,
+            tags,
+            fields,
+        };
     }
 }
 

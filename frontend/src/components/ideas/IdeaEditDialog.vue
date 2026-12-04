@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
-import { Layers, Tag as TagIcon, Trash2 } from '@lucide/vue';
+import { Layers, List, Tag as TagIcon, Trash2 } from '@lucide/vue';
 import { ApiError } from '../../api/http';
 import type { MetadataApi } from '../../api/metadataApi';
 import { ideaEditSchema } from '../../composables/useIdeaForm';
 import { toast } from '../../composables/useToast';
 import {
     replaceAssignedTag,
+    maxIdeaTitleVariants,
+    titleKey,
     type FieldChanges,
     type Idea,
     type IdeaEdit,
@@ -21,6 +23,7 @@ import BaseButton from '../ui/BaseButton.vue';
 import ConfirmDialog from '../ui/ConfirmDialog.vue';
 import TextField from '../ui/TextField.vue';
 import IdeaFormFields from './IdeaFormFields.vue';
+import IdeaTitleVariants from './IdeaTitleVariants.vue';
 
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
@@ -35,6 +38,7 @@ const emit = defineEmits<{
     fieldsDeleted: [ids: number[]];
 }>();
 const tagsOpen = ref(false);
+const titlesOpen = ref(false);
 const fieldsOpen = ref(false);
 const deleteOpen = ref(false);
 const saving = ref(false);
@@ -43,25 +47,45 @@ const errors = ref<FormErrors>({});
 const formId = useId();
 const element = ref<HTMLFormElement>();
 const fields = computed(() => props.idea.fields ?? {});
+const variantsError = computed(
+    () =>
+        Object.entries(errors.value).find(
+            ([field]) => field === 'titleVariants' || field.startsWith('titleVariants.'),
+        )?.[1][0],
+);
 
 function formValues({ workingTitle, premise, status, notes }: Idea): IdeaEdit {
     return { workingTitle, premise, status, notes };
 }
 
 let initial = formValues(props.idea);
+let initialTitles = props.idea.titleVariants ?? [];
 const form = ref({ ...initial });
+const titleVariants = ref([...initialTitles]);
 
 watch(open, (visible) => {
     if (!visible) return;
     initial = formValues(props.idea);
+    initialTitles = props.idea.titleVariants ?? [];
     form.value = { ...initial };
-    tagsOpen.value = fieldsOpen.value = deleteOpen.value = false;
+    titleVariants.value = [...initialTitles];
+    titlesOpen.value = tagsOpen.value = fieldsOpen.value = deleteOpen.value = false;
     error.value = '';
     errors.value = {};
 });
 
 function clearError(field: keyof IdeaEdit) {
     delete errors.value[field];
+}
+
+function applyTitles(workingTitle: string, variants: string[]) {
+    form.value.workingTitle = workingTitle;
+    titleVariants.value = variants;
+    clearError('workingTitle');
+    for (const field of Object.keys(errors.value)) {
+        if (field === 'titleVariants' || field.startsWith('titleVariants.'))
+            delete errors.value[field];
+    }
 }
 
 async function focusError() {
@@ -87,6 +111,25 @@ async function submit() {
             return initial[key] !== form.value[key] && initial[key] !== value;
         }),
     ) as IdeaUpdate;
+    if (
+        changes.workingTitle !== undefined ||
+        titleVariants.value.length !== initialTitles.length ||
+        titleVariants.value.some((title, index) => title !== initialTitles[index])
+    ) {
+        const main = titleKey(data.workingTitle);
+        const variants = titleVariants.value.filter((title) => titleKey(title) !== main);
+        const previous = titleKey(initial.workingTitle);
+        if (main !== previous && !variants.some((title) => titleKey(title) === previous)) {
+            variants.push(initial.workingTitle);
+        }
+        if (variants.length > maxIdeaTitleVariants) {
+            errors.value.titleVariants = [
+                'Можно сохранить до ' + maxIdeaTitleVariants + ' вариантов. Убери один из списка.',
+            ];
+            return focusError();
+        }
+        changes.titleVariants = variants;
+    }
     if (!Object.keys(changes).length) {
         open.value = false;
         return;
@@ -134,7 +177,38 @@ function updateTag(id: number, updated?: Tag) {
         :busy="saving"
     >
         <form :id="formId" ref="element" class="dialog-form" novalidate @submit.prevent="submit">
-            <IdeaFormFields :form="form" :errors="errors" :disabled="saving" @change="clearError" />
+            <IdeaFormFields :form="form" :errors="errors" :disabled="saving" @change="clearError">
+                <template #after-title>
+                    <div class="idea-title-options">
+                        <IdeaTitleVariants
+                            v-model="titlesOpen"
+                            :working-title="form.workingTitle"
+                            :saved-title="initial.workingTitle"
+                            :variants="titleVariants"
+                            @apply="applyTitles"
+                        >
+                            <template #trigger>
+                                <BaseButton
+                                    variant="secondary"
+                                    size="sm"
+                                    :disabled="saving"
+                                    aria-label="Варианты названия"
+                                    data-field="titleVariants"
+                                >
+                                    <template #leading><List /></template>Варианты названия<span
+                                        v-if="titleVariants.length"
+                                    >
+                                        · {{ titleVariants.length }}</span
+                                    >
+                                </BaseButton>
+                            </template>
+                        </IdeaTitleVariants>
+                        <p v-if="variantsError" class="studio-alert" role="alert">
+                            {{ variantsError }}
+                        </p>
+                    </div>
+                </template>
+            </IdeaFormFields>
             <TextField
                 v-model="form.notes"
                 name="notes"
@@ -212,6 +286,12 @@ function updateTag(id: number, updated?: Tag) {
 </template>
 
 <style scoped>
+.idea-title-options {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+}
+
 .idea-edit-metadata {
     display: flex;
     flex-wrap: wrap;

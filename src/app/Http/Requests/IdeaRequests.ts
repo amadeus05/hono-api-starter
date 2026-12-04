@@ -2,8 +2,12 @@ import { z } from 'zod';
 import { ideaStatuses } from '../../../database/schema/ideas';
 import { tagColors } from '../../../database/schema/tags';
 
+const ideaTitle = z.string().trim().min(1).max(200);
+export const maxIdeaTitleVariants = 100;
+
 export const CreateIdeaSchema = z.object({
-    workingTitle: z.string().trim().min(1).max(200),
+    workingTitle: ideaTitle,
+    titleVariants: z.array(ideaTitle).max(maxIdeaTitleVariants).optional(),
     premise: z.string().max(2_000).optional(),
     notes: z.string().max(5_000).optional(),
     status: z.enum(ideaStatuses).optional(),

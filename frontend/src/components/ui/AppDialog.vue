@@ -22,6 +22,7 @@ withDefaults(
         title: string;
         description: string;
         side?: 'center' | 'left' | 'right';
+        size?: 'wide';
         busy?: boolean;
     }>(),
     { side: 'center' },
@@ -37,7 +38,10 @@ function updateOpen(value: boolean) {
         <DialogTrigger v-if="$slots.trigger" as-child><slot name="trigger" /></DialogTrigger>
         <DialogPortal>
             <DialogOverlay class="dialog-overlay" :style="layer" />
-            <DialogContent :class="['dialog', 'dialog--' + side]" :style="layer">
+            <DialogContent
+                :class="['dialog', 'dialog--' + side, { 'dialog--wide': size === 'wide' }]"
+                :style="layer"
+            >
                 <header class="dialog-head">
                     <div>
                         <DialogTitle class="dialog-title">{{ title }}</DialogTitle>

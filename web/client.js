@@ -29,11 +29,16 @@ export async function request(path, { token, method = 'GET', body } = {}) {
     return data;
 }
 
-function uploadFile(path, token, file, onProgress) {
+export function uploadFile(url, token, file, onProgress, signal) {
     return new Promise((resolve, reject) => {
+        if (signal?.aborted) {
+            reject(signal.reason);
+            return;
+        }
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', `/api/v1${path}`);
-        xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.open('POST', url);
+        xhr.setRequestHeader('Accept', 'application/json');
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
         xhr.responseType = 'json';
         xhr.upload.addEventListener('progress', (event) => onProgress?.(event.loaded, false));
         xhr.upload.addEventListener('load', () => onProgress?.(file.size, true));
@@ -47,7 +52,14 @@ function uploadFile(path, token, file, onProgress) {
         xhr.addEventListener('error', () =>
             reject(new Error('Связь прервалась при загрузке файла.')),
         );
-        xhr.addEventListener('abort', () => reject(new Error('Загрузка файла прервана.')));
+        xhr.addEventListener('abort', () =>
+            reject(signal?.reason ?? new Error('Загрузка файла прервана.')),
+        );
+        const abort = () => xhr.abort();
+        signal?.addEventListener('abort', abort, { once: true });
+        xhr.addEventListener('loadend', () => signal?.removeEventListener('abort', abort), {
+            once: true,
+        });
         xhr.send(file);
     });
 }
@@ -55,6 +67,8 @@ function uploadFile(path, token, file, onProgress) {
 export function liveClient(token) {
     const get = (path) => request(path, { token });
     const write = (path, method, body) => request(path, { token, method, body });
+    const upload = (path, file, onProgress) =>
+        uploadFile(`/api/v1${path}`, token, file, onProgress);
     const idea = (id) => `/ideas/${id}`;
     const attachments = (id) => `${idea(id)}/attachments`;
     const animations = (id) => `${idea(id)}/animations`;
@@ -71,9 +85,8 @@ export function liveClient(token) {
         animations: (id) => get(animations(id)),
         createAnimation: (id, body) => write(animations(id), 'POST', body),
         uploadAnimation: (id, animationId, file, note, onProgress) =>
-            uploadFile(
+            upload(
                 `${animations(id)}/${animationId}/versions?${new URLSearchParams({ name: file.name, note })}`,
-                token,
                 file,
                 onProgress,
             ),
@@ -81,9 +94,8 @@ export function liveClient(token) {
             write(`${animations(id)}/${animationId}/versions/${versionId}/current`, 'PUT'),
         attachments: (id) => get(attachments(id)),
         uploadAttachment: (id, file, variantId, onProgress) =>
-            uploadFile(
+            upload(
                 `${attachments(id)}?${new URLSearchParams({ name: file.name, ...(variantId && { variantId }) })}`,
-                token,
                 file,
                 onProgress,
             ),

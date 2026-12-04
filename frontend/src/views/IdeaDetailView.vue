@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, Lightbulb, Paperclip, Pencil, Plus } from '@lucide/vue';
+import { ArrowLeft, Clapperboard, Lightbulb, Paperclip, Pencil, Plus } from '@lucide/vue';
+import { createAttachmentsApi } from '../api/attachmentsApi';
 import { ApiError } from '../api/http';
 import { demoStudio, ideasApi } from '../api/ideasApi';
 import { createMetadataApi } from '../api/metadataApi';
@@ -9,7 +10,14 @@ import { createScriptsApi } from '../api/scriptsApi';
 import { withPageLoading } from '../composables/usePageLoader';
 import { useSession } from '../composables/useSession';
 import { toast } from '../composables/useToast';
-import { stages, type Idea, type IdeaUpdate } from '../models/Idea.model';
+import {
+    removeFieldValues,
+    replaceAssignedTag,
+    stages,
+    type Idea,
+    type IdeaUpdate,
+    type Tag,
+} from '../models/Idea.model';
 import type { Script } from '../models/Script.model';
 import { ideaId, legacyIdeaUrl, libraryLocation } from '../router/ideaLocation';
 import BaseButton from '../components/ui/BaseButton.vue';
@@ -17,6 +25,7 @@ import EmptyState from '../components/ui/EmptyState.vue';
 import IdeaEditDialog from '../components/ideas/IdeaEditDialog.vue';
 import ScriptEditor from '../components/ideas/ScriptEditor.vue';
 import ScriptLabelDialog from '../components/ideas/ScriptLabelDialog.vue';
+import IdeaMaterials from '../components/materials/IdeaMaterials.vue';
 import '../styles/editor.css';
 
 const emit = defineEmits<{ signIn: [] }>();
@@ -28,7 +37,11 @@ const demo = computed(() => route.query.demo === '1');
 const needsAccount = computed(() => !demo.value && !profile.value);
 const back = computed(() => libraryLocation(router, route.query.from));
 const api = computed(() => createScriptsApi(id.value || 0, demo.value));
+const attachmentsApi = computed(() => createAttachmentsApi(id.value || 0, demo.value));
 const metadataApi = computed(() => createMetadataApi(demo.value));
+const showMaterials = computed(() => route.query.view === 'materials');
+const materialsVisited = ref(showMaterials.value);
+const materialsPanel = ref<InstanceType<typeof IdeaMaterials>>();
 const idea = shallowRef<Idea>();
 const variants = ref<Script[]>([]);
 const activeScript = shallowRef<Script>();
@@ -45,7 +58,7 @@ const selectedId = computed(() => {
     return (match || variants.value[0])?.id;
 });
 const history = computed({
-    get: () => route.query.versions === '1',
+    get: () => !showMaterials.value && route.query.versions === '1',
     set: (open: boolean) => {
         void router.replace({ query: { ...route.query, versions: open ? '1' : undefined } });
     },
@@ -70,6 +83,7 @@ async function loadIdea() {
     scriptRequest?.abort();
     deleted = false;
     editOpen.value = false;
+    materialsVisited.value = showMaterials.value;
     idea.value = undefined;
     activeScript.value = undefined;
     variants.value = [];
@@ -132,13 +146,30 @@ async function loadScript() {
 }
 
 async function canLeave() {
-    if (deleted || (!creating.value && (!editor.value || (await editor.value.prepareToLeave()))))
-        return true;
+    if (deleted) return true;
+    if (!canLeaveMaterials()) return false;
+    if (!creating.value && (!editor.value || (await editor.value.prepareToLeave()))) return true;
     toast.warning(
         'Черновик ещё не сохранён',
         'Разреши конфликт или дождись завершения сохранения.',
     );
     return false;
+}
+
+function canLeaveMaterials() {
+    if (!materialsPanel.value?.uploading) return true;
+    toast.info('Файлы загружаются', 'Дождись окончания загрузки, чтобы перейти дальше.');
+    return false;
+}
+
+function sectionLocation(section: 'scripts' | 'materials') {
+    return {
+        query: {
+            ...route.query,
+            view: section === 'materials' ? 'materials' : undefined,
+            versions: undefined,
+        },
+    };
 }
 
 function selectScript(scriptId: number) {
@@ -177,6 +208,16 @@ function replaceIdea(updated: Idea) {
     if (idea.value?.id === updated.id) idea.value = updated;
 }
 
+function materialTagChanged(id: number, tag?: Tag) {
+    if (idea.value)
+        idea.value = { ...idea.value, tags: replaceAssignedTag(idea.value.tags, id, tag) };
+}
+
+function materialFieldsDeleted(ids: number[]) {
+    if (idea.value)
+        idea.value = { ...idea.value, fields: removeFieldValues(idea.value.fields, ids) };
+}
+
 async function deleteIdea() {
     const target = idea.value;
     if (!target || !(await canLeave())) throw new Error();
@@ -190,13 +231,15 @@ async function deleteIdea() {
     await router.replace(back.value);
 }
 
-function legacyUrl() {
+function legacyAnimationsUrl() {
     if (!id.value) return '#';
     return legacyIdeaUrl(id.value, {
         demo: demo.value ? '1' : undefined,
         script: selectedId.value === undefined ? undefined : String(selectedId.value),
         view: 'materials',
-        returnTo: import.meta.env.DEV ? undefined : router.resolve(route.fullPath).href,
+        returnTo: import.meta.env.DEV
+            ? undefined
+            : router.resolve(sectionLocation('materials')).href,
     });
 }
 
@@ -204,7 +247,7 @@ async function openLegacy(event: MouseEvent) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
         return;
     event.preventDefault();
-    if (await canLeave()) window.location.assign(legacyUrl());
+    if (await canLeave()) window.location.assign(legacyAnimationsUrl());
 }
 
 watch(
@@ -217,6 +260,9 @@ watch(
 watch([() => idea.value?.id, selectedId], () => {
     void loadScript();
 });
+watch(showMaterials, (visible) => {
+    if (visible) materialsVisited.value = true;
+});
 onBeforeRouteLeave(canLeave);
 onBeforeRouteUpdate((to, from) => {
     if (
@@ -225,6 +271,7 @@ onBeforeRouteUpdate((to, from) => {
         to.query.script !== from.query.script
     )
         return canLeave();
+    if (to.query.view !== from.query.view) return canLeaveMaterials();
     return true;
 });
 onScopeDispose(() => {
@@ -234,7 +281,10 @@ onScopeDispose(() => {
 </script>
 
 <template>
-    <div class="studio-page idea-detail-page" :aria-busy="loading || loadingScript">
+    <div
+        class="studio-page idea-detail-page"
+        :aria-busy="loading || (!showMaterials && loadingScript)"
+    >
         <BaseButton variant="ghost" size="sm" class="idea-back" :to="back">
             <template #leading><ArrowLeft /></template>Библиотека
         </BaseButton>
@@ -290,15 +340,47 @@ onScopeDispose(() => {
             </details>
 
             <nav class="script-sections" aria-label="Разделы идеи">
-                <span class="script-selected-section" aria-current="page"
-                    ><Pencil :size="16" aria-hidden="true" />Сценарии</span
+                <BaseButton
+                    variant="ghost"
+                    :to="sectionLocation('scripts')"
+                    :aria-current="showMaterials ? undefined : 'page'"
                 >
-                <a class="button button--ghost" :href="legacyUrl()" @click="openLegacy">
-                    <Paperclip :size="17" aria-hidden="true" />Материалы
-                </a>
+                    <template #leading><Pencil /></template>Сценарии
+                </BaseButton>
+                <BaseButton
+                    variant="ghost"
+                    :to="sectionLocation('materials')"
+                    :aria-current="showMaterials ? 'page' : undefined"
+                >
+                    <template #leading><Paperclip /></template>Материалы
+                </BaseButton>
             </nav>
 
-            <div class="script-workspace">
+            <IdeaMaterials
+                v-if="materialsVisited"
+                v-show="showMaterials"
+                ref="materialsPanel"
+                :key="idea.id"
+                :api="attachmentsApi"
+                :metadata="metadataApi"
+                :scripts="variants"
+                :current-variant-id="selectedId"
+                :active="showMaterials"
+                @tag-changed="materialTagChanged"
+                @fields-deleted="materialFieldsDeleted"
+            >
+                <template #animations>
+                    <BaseButton
+                        variant="secondary"
+                        :href="legacyAnimationsUrl()"
+                        @click="openLegacy"
+                    >
+                        <template #leading><Clapperboard /></template>HTML-анимации
+                    </BaseButton>
+                </template>
+            </IdeaMaterials>
+
+            <div v-show="!showMaterials" class="script-workspace">
                 <section class="studio-surface script-sidebar" aria-label="Варианты сценария">
                     <header>
                         <h2 class="panel-title">Сценарии</h2>
@@ -367,6 +449,8 @@ onScopeDispose(() => {
                 :update="updateIdea"
                 :remove="deleteIdea"
                 @updated="replaceIdea"
+                @tag-changed="(id, tag) => materialsPanel?.updateTag(id, tag)"
+                @fields-deleted="materialsPanel?.removeFields($event)"
             />
             <ScriptLabelDialog
                 v-model="createOpen"

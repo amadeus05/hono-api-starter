@@ -1,4 +1,7 @@
+import { ApiError as UploadError, uploadFile } from '../../../web/client.js';
+
 export type FieldIssue = { code: string } & Record<string, unknown>;
+export type UploadProgress = (loaded: number, sent: boolean) => void;
 
 export class ApiError extends Error {
     constructor(
@@ -6,6 +9,7 @@ export class ApiError extends Error {
         message: string,
         public readonly fieldErrors: Record<string, FieldIssue[]> = {},
         public readonly code?: string,
+        public readonly params: Record<string, unknown> = {},
     ) {
         super(message);
         this.name = 'ApiError';
@@ -23,11 +27,20 @@ type JsonOptions = Omit<RequestInit, 'body'> & { json?: unknown };
 export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOptions) {
     const root = new URL(baseUrl.replace(/\/+$/, '') + '/', window.location.origin);
 
-    async function request(path: string, { json, ...init }: JsonOptions = {}) {
+    function resolve(path: string) {
         const target = new URL(path.replace(/^\//, ''), root);
         if (target.origin !== root.origin || !target.pathname.startsWith(root.pathname)) {
             throw new Error('Путь запроса выходит за пределы API.');
         }
+        return target;
+    }
+
+    function handleUnauthorized(status: number, token?: string | null) {
+        if (status === 401 && token && getToken?.() === token) onUnauthorized?.(token);
+    }
+
+    async function request(path: string, { json, ...init }: JsonOptions = {}) {
+        const target = resolve(path);
 
         const token = getToken?.();
         const headers = new Headers(init.headers);
@@ -48,7 +61,7 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
         }
 
         if (response.ok) return response;
-        if (response.status === 401 && token && getToken?.() === token) onUnauthorized?.(token);
+        handleUnauthorized(response.status, token);
 
         const payload = await response.json().catch(() => null);
         const message =
@@ -69,7 +82,7 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
             }
         }
         const code = typeof payload?.code === 'string' ? payload.code : undefined;
-        throw new ApiError(response.status, message, fields, code);
+        throw new ApiError(response.status, message, fields, code, payload?.params);
     }
 
     return {
@@ -79,6 +92,30 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
         },
         async empty(path: string, options?: JsonOptions): Promise<void> {
             await request(path, options);
+        },
+        async upload<T>(
+            path: string,
+            file: File,
+            onProgress: UploadProgress,
+            signal: AbortSignal,
+        ): Promise<T> {
+            const target = resolve(path);
+            const token = getToken?.();
+            try {
+                return await uploadFile(target.href, token, file, onProgress, signal);
+            } catch (failure) {
+                if (failure instanceof UploadError) {
+                    handleUnauthorized(failure.status, token);
+                    throw new ApiError(
+                        failure.status,
+                        failure.message,
+                        {},
+                        failure.data.code,
+                        failure.data.params,
+                    );
+                }
+                throw failure;
+            }
         },
     };
 }

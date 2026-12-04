@@ -39,6 +39,16 @@ export type FieldChanges = {
     deletedFieldIds: number[];
 };
 
+export function replaceAssignedTag(tags: Tag[], id: number, updated?: Tag) {
+    return tags.flatMap((tag) => (tag.id !== id ? [tag] : updated ? [updated] : []));
+}
+
+export function removeFieldValues(values: Record<number, FieldValue> | undefined, ids: number[]) {
+    const fields = { ...values };
+    for (const id of ids) delete fields[id];
+    return fields;
+}
+
 export interface Idea {
     id: number;
     workingTitle: string;

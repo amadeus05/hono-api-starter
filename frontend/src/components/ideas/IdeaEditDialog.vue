@@ -5,7 +5,14 @@ import { ApiError } from '../../api/http';
 import type { MetadataApi } from '../../api/metadataApi';
 import { ideaEditSchema } from '../../composables/useIdeaForm';
 import { toast } from '../../composables/useToast';
-import type { FieldChanges, Idea, IdeaEdit, IdeaUpdate, Tag } from '../../models/Idea.model';
+import {
+    replaceAssignedTag,
+    type FieldChanges,
+    type Idea,
+    type IdeaEdit,
+    type IdeaUpdate,
+    type Tag,
+} from '../../models/Idea.model';
 import { apiFieldErrors, zodErrors, type FormErrors } from '../../validation/errors';
 import FieldsDrawer from '../metadata/FieldsDrawer.vue';
 import TagsDrawer from '../metadata/TagsDrawer.vue';
@@ -22,7 +29,11 @@ const props = defineProps<{
     update: (changes: IdeaUpdate) => Promise<Idea>;
     remove: () => Promise<void>;
 }>();
-const emit = defineEmits<{ updated: [idea: Idea] }>();
+const emit = defineEmits<{
+    updated: [idea: Idea];
+    tagChanged: [id: number, tag?: Tag];
+    fieldsDeleted: [ids: number[]];
+}>();
 const tagsOpen = ref(false);
 const fieldsOpen = ref(false);
 const deleteOpen = ref(false);
@@ -103,13 +114,15 @@ async function applyTags(ids: number[]) {
 
 async function applyFields(changes: FieldChanges) {
     emit('updated', await props.api.setIdeaFields(props.idea.id, changes));
+    if (changes.deletedFieldIds.length) emit('fieldsDeleted', changes.deletedFieldIds);
 }
 
 function updateTag(id: number, updated?: Tag) {
     emit('updated', {
         ...props.idea,
-        tags: props.idea.tags.flatMap((tag) => (tag.id !== id ? [tag] : updated ? [updated] : [])),
+        tags: replaceAssignedTag(props.idea.tags, id, updated),
     });
+    emit('tagChanged', id, updated);
 }
 </script>
 

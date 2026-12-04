@@ -455,6 +455,9 @@ p {
     left: 50%;
     transform: translate(-50%, -50%);
 }
+.dialog--center.dialog--wide {
+    width: 840px;
+}
 .dialog--left,
 .dialog--right {
     width: 420px;

@@ -51,17 +51,9 @@
     margin-bottom: 15px;
     border-bottom: 1px solid var(--line);
 }
-.script-selected-section {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    min-height: var(--control-height);
-    border-radius: var(--control-radius);
-    padding: 0 12px;
+.script-sections .button[aria-current='page'] {
     color: var(--accent-hover);
     background: var(--accent-soft);
-    font-weight: 800;
-    font-size: 13px;
 }
 .script-workspace {
     display: grid;

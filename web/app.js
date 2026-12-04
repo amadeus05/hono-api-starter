@@ -332,7 +332,7 @@ async function refreshLibrary() {
 
 function details() {
     return `<div class="page detail-page">
-        ${button('library', returnToStudio()?.startsWith('/studio/ideas/') ? 'К сценариям' : 'Библиотека', 'back', 'back-button')}
+        ${button('library', ideaBackLabel(), 'back', 'back-button')}
         <div class="detail-heading">
             <span class="idea-symbol motif-${(idea.id - 1) % 6}">${icon(motifs[(idea.id - 1) % 6], 29)}</span>
             <div class="detail-title">${stage(idea.status)}<h1>${escape(idea.workingTitle)}</h1><p>${escape(idea.premise || 'Добавь краткую задумку, чтобы к ней было проще вернуться.')}</p>
@@ -540,6 +540,14 @@ function readIdeaLocation() {
 function returnToStudio() {
     const destination = new URL(window.location.href).searchParams.get('returnTo');
     if (destination && /^\/studio\/(?:ideas\/\d+)?(?:\?|$)/.test(destination)) return destination;
+}
+
+function ideaBackLabel() {
+    const destination = returnToStudio();
+    if (!destination?.startsWith('/studio/ideas/')) return 'Библиотека';
+    return new URL(destination, window.location.origin).searchParams.get('view') === 'materials'
+        ? 'К материалам'
+        : 'К сценариям';
 }
 
 async function backToLibrary() {

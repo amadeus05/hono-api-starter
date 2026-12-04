@@ -6,10 +6,10 @@ import type { MetadataApi } from '../../api/metadataApi';
 import { toast } from '../../composables/useToast';
 import {
     attachmentFormat,
-    fileSize,
     type Attachment,
     type AttachmentUpdate,
 } from '../../models/Attachment.model';
+import { fileSize } from '../../format/fileSize';
 import type { FieldChanges, Tag } from '../../models/Idea.model';
 import type { Script } from '../../models/Script.model';
 import FieldsDrawer from '../metadata/FieldsDrawer.vue';

@@ -14,16 +14,3 @@ export function libraryLocation(router: Router, from: unknown) {
     }
     return { name: Routes.library };
 }
-
-export function legacyIdeaUrl(id: number, query: Record<string, string | undefined>) {
-    const origin = import.meta.env.DEV
-        ? import.meta.env.VITE_API_PROXY_TARGET || 'http://127.0.0.1:8787'
-        : window.location.origin;
-
-    const url = new URL('/', origin);
-    url.searchParams.set('idea', String(id));
-    for (const [key, value] of Object.entries(query)) {
-        if (value !== undefined) url.searchParams.set(key, value);
-    }
-    return url.href;
-}

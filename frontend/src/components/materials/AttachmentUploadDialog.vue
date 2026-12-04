@@ -3,19 +3,19 @@ import { computed, onScopeDispose, ref, watch } from 'vue';
 import { Check, File, Upload } from '@lucide/vue';
 import { attachmentUploadError, type AttachmentsApi } from '../../api/attachmentsApi';
 import { toast } from '../../composables/useToast';
-import { fileSize, type Attachment } from '../../models/Attachment.model';
+import { fileSize } from '../../format/fileSize';
+import type { Attachment } from '../../models/Attachment.model';
 import type { Script } from '../../models/Script.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
-import BaseProgress from '../ui/BaseProgress.vue';
-import AttachmentScopeField from './AttachmentScopeField.vue';
+import UploadProgressStatus from '../ui/UploadProgressStatus.vue';
+import ScriptScopeField from '../ideas/ScriptScopeField.vue';
 
 type UploadRow = {
     id: number;
     file: globalThis.File;
     state: 'ready' | 'sending' | 'processing' | 'done' | 'failed';
     loaded: number;
-    percent: number;
     error?: string;
 };
 const open = defineModel<boolean>({ required: true });
@@ -34,7 +34,7 @@ let request: AbortController | undefined;
 
 watch(open, (visible) => {
     rows.value = visible
-        ? props.files.map((file, id) => ({ id, file, state: 'ready', loaded: 0, percent: 0 }))
+        ? props.files.map((file, id) => ({ id, file, state: 'ready', loaded: 0 }))
         : [];
     if (visible) variant.value = props.currentVariantId ?? null;
 });
@@ -50,7 +50,7 @@ async function start() {
     try {
         for (const row of pending) {
             row.state = 'sending';
-            row.loaded = row.percent = 0;
+            row.loaded = 0;
             row.error = undefined;
             try {
                 const item = await props.upload(
@@ -59,9 +59,6 @@ async function start() {
                     (loaded, sent) => {
                         if (context.signal.aborted) return;
                         row.loaded = Math.min(loaded, row.file.size);
-                        row.percent = sent
-                            ? 100
-                            : Math.min(99, Math.floor((row.loaded / (row.file.size || 1)) * 100));
                         if (sent) row.state = 'processing';
                     },
                     context.signal,
@@ -94,7 +91,7 @@ async function start() {
         :busy="busy"
     >
         <div class="dialog-form">
-            <AttachmentScopeField v-model="variant" :scripts="scripts" :disabled="busy" />
+            <ScriptScopeField v-model="variant" :scripts="scripts" :disabled="busy" />
             <ul class="upload-files">
                 <li v-for="row in rows" :key="row.id" class="upload-file">
                     <div class="upload-file-line">
@@ -102,21 +99,13 @@ async function start() {
                         <strong>{{ row.file.name }}</strong>
                         <small>{{ fileSize(row.file.size) }}</small>
                     </div>
-                    <template v-if="row.state === 'sending' || row.state === 'processing'">
-                        <div class="upload-file-line upload-file-status">
-                            <span role="status">{{
-                                row.state === 'processing' ? 'Сохраняем файл…' : 'Загружаем файл…'
-                            }}</span>
-                            <span aria-hidden="true">{{ row.percent }}%</span>
-                        </div>
-                        <BaseProgress
-                            :value="row.percent"
-                            :aria-label="'Загрузка ' + row.file.name"
-                        />
-                        <small class="muted-text"
-                            >{{ fileSize(row.loaded) }} из {{ fileSize(row.file.size) }}</small
-                        >
-                    </template>
+                    <UploadProgressStatus
+                        v-if="row.state === 'sending' || row.state === 'processing'"
+                        :loaded="row.loaded"
+                        :total="row.file.size"
+                        :sent="row.state === 'processing'"
+                        :label="'Загрузка ' + row.file.name"
+                    />
                     <small v-else-if="row.state === 'done'" class="upload-done"
                         ><Check :size="14" aria-hidden="true" />Загружен</small
                     >

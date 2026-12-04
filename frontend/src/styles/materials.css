@@ -219,16 +219,10 @@
     color: var(--muted);
 }
 
-.upload-file-line small,
-.upload-file-status span:last-child {
+.upload-file-line small {
     margin-inline-start: auto;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-}
-
-.upload-file-status {
-    color: var(--muted);
-    font-size: 12px;
 }
 
 .upload-done {

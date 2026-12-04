@@ -72,21 +72,11 @@ watch(
     { immediate: true },
 );
 
-function beforeUnload(event: BeforeUnloadEvent) {
-    event.preventDefault();
-    event.returnValue = '';
-}
-
-watch(uploading, (busy) => {
-    if (busy) window.addEventListener('beforeunload', beforeUnload);
-    else window.removeEventListener('beforeunload', beforeUnload);
-});
 watch(uploadOpen, (visible) => {
     if (!visible) uploadFiles.value = [];
 });
 onScopeDispose(() => {
     request?.abort();
-    window.removeEventListener('beforeunload', beforeUnload);
 });
 
 function pickFiles() {
@@ -186,7 +176,6 @@ defineExpose({ uploading, updateTag, removeFields });
                 <BaseButton @click="pickFiles"
                     ><template #leading><Plus /></template>Добавить файлы</BaseButton
                 >
-                <slot name="animations" />
             </div>
         </header>
         <input

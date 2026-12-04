@@ -8,7 +8,7 @@ import { zodErrors, type FormErrors } from '../../validation/errors';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import TextField from '../ui/TextField.vue';
-import AttachmentScopeField from './AttachmentScopeField.vue';
+import ScriptScopeField from '../ideas/ScriptScopeField.vue';
 
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
@@ -101,7 +101,7 @@ async function save() {
                 :errors="errors.note"
                 @update:model-value="delete errors.note"
             />
-            <AttachmentScopeField v-model="form.variantId" :scripts="scripts" :disabled="saving" />
+            <ScriptScopeField v-model="form.variantId" :scripts="scripts" :disabled="saving" />
             <p v-if="error" class="studio-alert" role="alert">{{ error }}</p>
         </form>
         <template #footer>

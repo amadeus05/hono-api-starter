@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, Clapperboard, Lightbulb, Paperclip, Pencil, Plus } from '@lucide/vue';
+import {
+    ArrowLeft,
+    Clapperboard,
+    FolderOpen,
+    Lightbulb,
+    Paperclip,
+    Pencil,
+    Plus,
+} from '@lucide/vue';
+import { createAnimationsApi } from '../api/animationsApi';
 import { createAttachmentsApi } from '../api/attachmentsApi';
 import { ApiError } from '../api/http';
 import { demoStudio, ideasApi } from '../api/ideasApi';
@@ -19,13 +28,14 @@ import {
     type Tag,
 } from '../models/Idea.model';
 import type { Script } from '../models/Script.model';
-import { ideaId, legacyIdeaUrl, libraryLocation } from '../router/ideaLocation';
+import { ideaId, libraryLocation } from '../router/ideaLocation';
 import BaseButton from '../components/ui/BaseButton.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import IdeaEditDialog from '../components/ideas/IdeaEditDialog.vue';
 import ScriptEditor from '../components/ideas/ScriptEditor.vue';
 import ScriptLabelDialog from '../components/ideas/ScriptLabelDialog.vue';
 import IdeaMaterials from '../components/materials/IdeaMaterials.vue';
+import IdeaAnimations from '../components/animations/IdeaAnimations.vue';
 import '../styles/editor.css';
 
 const emit = defineEmits<{ signIn: [] }>();
@@ -38,10 +48,16 @@ const needsAccount = computed(() => !demo.value && !profile.value);
 const back = computed(() => libraryLocation(router, route.query.from));
 const api = computed(() => createScriptsApi(id.value || 0, demo.value));
 const attachmentsApi = computed(() => createAttachmentsApi(id.value || 0, demo.value));
+const animationsApi = computed(() => createAnimationsApi(id.value || 0));
 const metadataApi = computed(() => createMetadataApi(demo.value));
 const showMaterials = computed(() => route.query.view === 'materials');
+const showAnimations = computed(() => showMaterials.value && route.query.section === 'animations');
 const materialsVisited = ref(showMaterials.value);
 const materialsPanel = ref<InstanceType<typeof IdeaMaterials>>();
+const animationsPanel = ref<InstanceType<typeof IdeaAnimations>>();
+const uploading = computed(() =>
+    Boolean(materialsPanel.value?.uploading || animationsPanel.value?.uploading),
+);
 const idea = shallowRef<Idea>();
 const variants = ref<Script[]>([]);
 const activeScript = shallowRef<Script>();
@@ -157,16 +173,22 @@ async function canLeave() {
 }
 
 function canLeaveMaterials() {
-    if (!materialsPanel.value?.uploading) return true;
+    if (!uploading.value) return true;
     toast.info('Файлы загружаются', 'Дождись окончания загрузки, чтобы перейти дальше.');
     return false;
 }
 
-function sectionLocation(section: 'scripts' | 'materials') {
+function beforeUnload(event: BeforeUnloadEvent) {
+    event.preventDefault();
+    event.returnValue = '';
+}
+
+function sectionLocation(section: 'scripts' | 'materials' | 'animations') {
     return {
         query: {
             ...route.query,
-            view: section === 'materials' ? 'materials' : undefined,
+            view: section === 'scripts' ? undefined : 'materials',
+            section: section === 'animations' ? 'animations' : undefined,
             versions: undefined,
         },
     };
@@ -231,25 +253,6 @@ async function deleteIdea() {
     await router.replace(back.value);
 }
 
-function legacyAnimationsUrl() {
-    if (!id.value) return '#';
-    return legacyIdeaUrl(id.value, {
-        demo: demo.value ? '1' : undefined,
-        script: selectedId.value === undefined ? undefined : String(selectedId.value),
-        view: 'materials',
-        returnTo: import.meta.env.DEV
-            ? undefined
-            : router.resolve(sectionLocation('materials')).href,
-    });
-}
-
-async function openLegacy(event: MouseEvent) {
-    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)
-        return;
-    event.preventDefault();
-    if (await canLeave()) window.location.assign(legacyAnimationsUrl());
-}
-
 watch(
     [id, demo, needsAccount],
     () => {
@@ -263,6 +266,10 @@ watch([() => idea.value?.id, selectedId], () => {
 watch(showMaterials, (visible) => {
     if (visible) materialsVisited.value = true;
 });
+watch(uploading, (busy) => {
+    if (busy) window.addEventListener('beforeunload', beforeUnload);
+    else window.removeEventListener('beforeunload', beforeUnload);
+});
 onBeforeRouteLeave(canLeave);
 onBeforeRouteUpdate((to, from) => {
     if (
@@ -271,12 +278,14 @@ onBeforeRouteUpdate((to, from) => {
         to.query.script !== from.query.script
     )
         return canLeave();
-    if (to.query.view !== from.query.view) return canLeaveMaterials();
+    if (to.query.view !== from.query.view || to.query.section !== from.query.section)
+        return canLeaveMaterials();
     return true;
 });
 onScopeDispose(() => {
     ideaRequest?.abort();
     scriptRequest?.abort();
+    window.removeEventListener('beforeunload', beforeUnload);
 });
 </script>
 
@@ -349,36 +358,54 @@ onScopeDispose(() => {
                 </BaseButton>
                 <BaseButton
                     variant="ghost"
-                    :to="sectionLocation('materials')"
+                    :to="sectionLocation(showAnimations ? 'animations' : 'materials')"
                     :aria-current="showMaterials ? 'page' : undefined"
                 >
                     <template #leading><Paperclip /></template>Материалы
                 </BaseButton>
             </nav>
 
+            <nav v-if="showMaterials" class="material-sections" aria-label="Разделы материалов">
+                <BaseButton
+                    variant="ghost"
+                    size="sm"
+                    :to="sectionLocation('materials')"
+                    :aria-current="showAnimations ? undefined : 'page'"
+                >
+                    <template #leading><FolderOpen /></template>Файлы
+                </BaseButton>
+                <BaseButton
+                    variant="ghost"
+                    size="sm"
+                    :to="sectionLocation('animations')"
+                    :aria-current="showAnimations ? 'page' : undefined"
+                >
+                    <template #leading><Clapperboard /></template>HTML-анимации
+                </BaseButton>
+            </nav>
             <IdeaMaterials
                 v-if="materialsVisited"
-                v-show="showMaterials"
+                v-show="showMaterials && !showAnimations"
                 ref="materialsPanel"
                 :key="idea.id"
                 :api="attachmentsApi"
                 :metadata="metadataApi"
                 :scripts="variants"
                 :current-variant-id="selectedId"
-                :active="showMaterials"
+                :active="showMaterials && !showAnimations"
                 @tag-changed="materialTagChanged"
                 @fields-deleted="materialFieldsDeleted"
-            >
-                <template #animations>
-                    <BaseButton
-                        variant="secondary"
-                        :href="legacyAnimationsUrl()"
-                        @click="openLegacy"
-                    >
-                        <template #leading><Clapperboard /></template>HTML-анимации
-                    </BaseButton>
-                </template>
-            </IdeaMaterials>
+            />
+            <IdeaAnimations
+                v-if="showAnimations"
+                ref="animationsPanel"
+                :key="idea.id"
+                :api="animationsApi"
+                :demo="demo"
+                :scripts="variants"
+                :current-variant-id="selectedId"
+                @sign-in="emit('signIn')"
+            />
 
             <div v-show="!showMaterials" class="script-workspace">
                 <section class="studio-surface script-sidebar" aria-label="Варианты сценария">

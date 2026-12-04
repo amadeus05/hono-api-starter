@@ -1,0 +1,136 @@
+.animation-list {
+    display: grid;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.animation-card {
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+
+.animation-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px;
+}
+
+.animation-card-name {
+    flex: 1 1 110px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.animation-card-name h3 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.4;
+}
+
+.animation-card-name small {
+    color: var(--muted);
+}
+
+.animation-card-actions,
+.animation-version-actions,
+.animation-version-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+}
+
+.animation-card-actions,
+.animation-version-actions {
+    max-width: 100%;
+}
+
+.animation-card > .animation-version,
+.animation-card-empty {
+    border-top: 1px solid var(--line);
+    background: var(--surface-subtle);
+}
+
+.animation-card-empty {
+    padding: 12px;
+    font-size: 13px;
+}
+
+.animation-version {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    min-width: 0;
+    padding: 12px;
+}
+
+.animation-version-info {
+    flex: 1 1 150px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+}
+
+.animation-version-badge {
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-hover);
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.animation-version-badge.is-current {
+    background: var(--success-soft);
+    color: var(--success);
+}
+
+.animation-file-name {
+    margin-top: 4px;
+    font-weight: 700;
+}
+
+.animation-version-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.animation-version-note {
+    margin-top: 6px;
+    color: var(--muted);
+    white-space: pre-wrap;
+}
+
+.animation-history {
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.animation-history li + li {
+    border-top: 1px solid var(--line);
+}
+
+.animation-history .animation-version {
+    padding-inline: 0;
+}
+
+.animation-preview {
+    display: block;
+    width: 100%;
+    height: clamp(300px, 64dvh, 620px);
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--surface-subtle);
+}

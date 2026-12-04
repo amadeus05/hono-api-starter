@@ -51,7 +51,14 @@
     margin-bottom: 15px;
     border-bottom: 1px solid var(--line);
 }
-.script-sections .button[aria-current='page'] {
+.material-sections {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.script-sections .button[aria-current='page'],
+.material-sections .button[aria-current='page'] {
     color: var(--accent-hover);
     background: var(--accent-soft);
 }

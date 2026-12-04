@@ -437,8 +437,7 @@ onScopeDispose(() => {
                         <template #leading><Pencil /></template>{{ script.label }}
                     </BaseButton>
                     <BaseButton
-                        variant="ghost"
-                        size="sm"
+                        variant="dashed"
                         block
                         class="script-variant script-add"
                         @click="openCreate"

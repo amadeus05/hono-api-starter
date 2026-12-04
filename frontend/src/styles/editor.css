@@ -88,9 +88,9 @@
     color: var(--accent-hover);
     background: var(--accent-soft);
 }
-.script-add {
+.button.script-add {
     margin-top: 7px;
-    color: var(--accent-hover);
+    border-color: var(--ring);
 }
 .script-editor {
     min-width: 0;
@@ -289,7 +289,7 @@
     .script-variant {
         width: auto;
     }
-    .script-add {
+    .button.script-add {
         margin: 0;
     }
     .script-editor-header {

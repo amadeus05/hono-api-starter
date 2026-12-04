@@ -8,15 +8,18 @@ import {
     Layers3,
     Lightbulb,
     LogOut,
+    Moon,
     PanelsTopLeft,
     Pencil,
     Plus,
     Sparkles,
+    Sun,
     Tag,
 } from '@lucide/vue';
 import { Routes } from '../router/routes';
 import { stageOptions } from '../models/Idea.model';
 import { useSession } from '../composables/useSession';
+import { useColorTheme } from '../composables/useColorTheme';
 import AuthDialog from './ideas/AuthDialog.vue';
 import BaseButton from './ui/BaseButton.vue';
 
@@ -25,6 +28,10 @@ const auth = defineModel<boolean>('auth', { required: true });
 const route = useRoute();
 const router = useRouter();
 const { profile, signOut } = useSession();
+const { isDark, toggleTheme } = useColorTheme();
+const themeLabel = computed(() =>
+    isDark.value ? 'Включить светлую тему' : 'Включить тёмную тему',
+);
 const icons = {
     inbox: Inbox,
     writing: Pencil,
@@ -165,30 +172,46 @@ function signedIn() {
                 </RouterLink>
             </nav>
 
-            <div class="studio-account">
-                <template v-if="profile">
-                    <span class="account-avatar">{{ initials }}</span>
-                    <span class="account-name"
-                        ><strong>{{ profile.name }}</strong
-                        ><small>Личная студия</small></span
-                    >
-                    <BaseButton
-                        variant="ghost"
-                        size="sm"
-                        icon-only
-                        aria-label="Выйти"
-                        @click="logout"
-                    >
-                        <template #leading><LogOut /></template>
-                    </BaseButton>
-                </template>
-                <template v-else>
-                    <span class="account-avatar"><Lightbulb :size="16" aria-hidden="true" /></span>
-                    <span class="account-name"><strong>Демо-режим</strong></span>
-                    <BaseButton variant="secondary" size="sm" @click="auth = true"
-                        >Войти</BaseButton
-                    >
-                </template>
+            <div class="studio-sidebar-footer">
+                <BaseButton
+                    variant="navigation"
+                    size="sm"
+                    block
+                    class="studio-theme-switch"
+                    :aria-label="themeLabel"
+                    :title="themeLabel"
+                    @click="toggleTheme"
+                >
+                    <template #leading><Sun v-if="isDark" /><Moon v-else /></template>
+                    {{ isDark ? 'Светлая тема' : 'Тёмная тема' }}
+                </BaseButton>
+                <div class="studio-account">
+                    <template v-if="profile">
+                        <span class="account-avatar">{{ initials }}</span>
+                        <span class="account-name"
+                            ><strong>{{ profile.name }}</strong
+                            ><small>Личная студия</small></span
+                        >
+                        <BaseButton
+                            variant="ghost"
+                            size="sm"
+                            icon-only
+                            aria-label="Выйти"
+                            @click="logout"
+                        >
+                            <template #leading><LogOut /></template>
+                        </BaseButton>
+                    </template>
+                    <template v-else>
+                        <span class="account-avatar"
+                            ><Lightbulb :size="16" aria-hidden="true"
+                        /></span>
+                        <span class="account-name"><strong>Демо-режим</strong></span>
+                        <BaseButton variant="secondary" size="sm" @click="auth = true"
+                            >Войти</BaseButton
+                        >
+                    </template>
+                </div>
             </div>
         </aside>
         <main id="main" class="studio-main" tabindex="-1"><slot /></main>

@@ -3,7 +3,27 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content="#f7f6fa" />
+        <meta name="color-scheme" content="light dark" />
+        <meta name="theme-color" content="#f7f7fa" data-light="#f7f7fa" data-dark="#15131e" />
+        <script>
+            (() => {
+                let saved;
+                try {
+                    saved = localStorage.getItem('what-if-theme');
+                } catch {
+                    // Use the system theme when the browser blocks storage.
+                }
+                const theme =
+                    saved === 'light' || saved === 'dark'
+                        ? saved
+                        : matchMedia('(prefers-color-scheme: dark)').matches
+                          ? 'dark'
+                          : 'light';
+                document.documentElement.dataset.theme = theme;
+                const color = document.querySelector('meta[name="theme-color"]');
+                color.content = color.dataset[theme];
+            })();
+        </script>
         <title>Библиотека идей · What If Studio</title>
     </head>
     <body>

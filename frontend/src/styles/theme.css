@@ -1,8 +1,8 @@
 :root {
     color-scheme: light;
     font-family: 'Manrope Variable', system-ui, sans-serif;
-    color: #202136;
-    background: #f7f7fa;
+    color: var(--ink);
+    background: var(--canvas);
     font-synthesis: none;
     text-rendering: optimizeLegibility;
 
@@ -13,6 +13,8 @@
     --muted: #61637a;
     --line: #e8e8f0;
     --line-strong: #dcddec;
+    --line-control-hover: #c8c6d8;
+    --line-button-hover: #cbbdee;
     --accent: #5e40d9;
     --accent-hover: #4f33c4;
     --accent-text: #fff;
@@ -26,6 +28,7 @@
     --danger: #b4334a;
     --danger-hover: #9e283c;
     --danger-soft: #fff0f2;
+    --danger-action-text: #fff;
     --info: #315da7;
     --info-soft: #eaf1ff;
 
@@ -37,10 +40,62 @@
     --radius: 16px;
     --shadow: 0 2px 4px #2e225407, 0 14px 40px #2e225406;
     --floating-shadow: 0 14px 48px #25204424, 0 4px 12px #2520440d;
+    --primary-shadow: 0 3px 7px #5e40d934;
+    --overlay: #201b39a1;
+    --scrollbar: #b9addf;
     --z-overlay: 30;
     --z-floating: 40;
     --z-toast: 50;
     --z-progress: 60;
+}
+
+:root[data-theme='dark'] {
+    color-scheme: dark;
+    --canvas: #15131e;
+    --surface: #1e1a2b;
+    --surface-subtle: #262035;
+    --ink: #f4efff;
+    --muted: #c1b6d4;
+    --line: #382f49;
+    --line-strong: #534466;
+    --line-control-hover: #7e6b9e;
+    --line-button-hover: #8a71ad;
+    --accent: #ae98fb;
+    --accent-hover: #cbb7ff;
+    --accent-text: #241535;
+    --accent-soft: #382a54;
+    --ring: #ba9eff;
+    --field-bg: #1b1728;
+
+    --success: #88deae;
+    --success-soft: #1c382f;
+    --warning: #f6c38e;
+    --warning-soft: #412d22;
+    --danger: #ff9caf;
+    --danger-hover: #ffb2c0;
+    --danger-soft: #432637;
+    --danger-action-text: #37131e;
+    --info: #a9c7ff;
+    --info-soft: #263450;
+
+    --label-neutral-text: #d8cde8;
+    --label-neutral-bg: #302a40;
+    --label-violet-text: #d8c7ff;
+    --label-violet-bg: #392858;
+    --label-blue-text: #abcaff;
+    --label-blue-bg: #283756;
+    --label-green-text: #9be3b8;
+    --label-green-bg: #213e34;
+    --label-orange-text: #f5c095;
+    --label-orange-bg: #493024;
+    --label-pink-text: #f6b5db;
+    --label-pink-bg: #462b43;
+
+    --shadow: 0 2px 6px #0d0a1b40, 0 14px 40px #0a071a26;
+    --floating-shadow: 0 18px 48px #09061294, 0 4px 14px #09061263;
+    --primary-shadow: 0 3px 10px #0d091e67;
+    --overlay: #0b0816bc;
+    --scrollbar: #685581;
 }
 
 *,
@@ -82,7 +137,7 @@ p {
     background: var(--accent-soft);
 }
 * {
-    scrollbar-color: #b9addf transparent;
+    scrollbar-color: var(--scrollbar) transparent;
     scrollbar-width: thin;
 }
 
@@ -121,7 +176,7 @@ p {
         box-shadow 0.16s ease;
 }
 .button--primary {
-    box-shadow: 0 3px 7px #5e40d934;
+    box-shadow: var(--primary-shadow);
 }
 .button--primary:hover {
     background: var(--accent-hover);
@@ -132,7 +187,7 @@ p {
     background: var(--surface);
 }
 .button--secondary:hover {
-    border-color: #cbbdee;
+    border-color: var(--line-button-hover);
     background: var(--surface-subtle);
 }
 .button--dashed {
@@ -172,7 +227,7 @@ p {
     background: var(--accent-soft);
 }
 .button--danger {
-    color: white;
+    color: var(--danger-action-text);
     background: var(--danger);
 }
 .button--danger:hover {
@@ -249,7 +304,7 @@ p {
     color: var(--muted);
 }
 .control:hover {
-    border-color: #c8c6d8;
+    border-color: var(--line-control-hover);
 }
 .control:focus-visible,
 .select-trigger[data-state='open'] {
@@ -428,7 +483,7 @@ p {
 
 .dialog-overlay,
 .dialog::backdrop {
-    background: #201b39a1;
+    background: var(--overlay);
     backdrop-filter: none;
 }
 .dialog-overlay {

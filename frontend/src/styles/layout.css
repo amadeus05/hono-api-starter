@@ -85,11 +85,15 @@
     font-size: 11px;
     font-weight: 750;
 }
+.studio-sidebar-footer {
+    display: grid;
+    gap: 8px;
+    margin-top: auto;
+}
 .studio-account {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-top: auto;
     padding-top: 12px;
     border-top: 1px solid var(--line);
 }
@@ -338,8 +342,8 @@
     gap: 6px;
     border-radius: 24px;
     padding: 5px 8px;
-    background: #f0eff3;
-    color: #555267;
+    background: var(--label-neutral-bg, #f0eff3);
+    color: var(--label-neutral-text, #555267);
     font-size: 11px;
     font-weight: 790;
     line-height: 1.2;
@@ -351,20 +355,20 @@
     background: currentColor;
 }
 .idea-stage[data-stage='writing'] {
-    color: #5937ba;
-    background: #efe8fe;
+    color: var(--label-violet-text, #5937ba);
+    background: var(--label-violet-bg, #efe8fe);
 }
 .idea-stage[data-stage='ready'] {
-    color: #3b5f9a;
-    background: #e6efff;
+    color: var(--label-blue-text, #3b5f9a);
+    background: var(--label-blue-bg, #e6efff);
 }
 .idea-stage[data-stage='producing'] {
-    color: #80501b;
-    background: #fff0dc;
+    color: var(--label-orange-text, #80501b);
+    background: var(--label-orange-bg, #fff0dc);
 }
 .idea-stage[data-stage='published'] {
-    color: #176549;
-    background: #e3f5ec;
+    color: var(--label-green-text, #176549);
+    background: var(--label-green-bg, #e3f5ec);
 }
 .idea-card-content {
     flex: 1;
@@ -402,30 +406,30 @@
     white-space: nowrap;
     border-radius: 12px;
     padding: 3px 7px;
-    background: #f2eff6;
-    color: #514759;
+    background: var(--label-neutral-bg, #f2eff6);
+    color: var(--label-neutral-text, #514759);
     font-size: 10px;
     font-weight: 750;
 }
 .idea-tag[data-color='violet'] {
-    background: #eee8fd;
-    color: #5735a8;
+    background: var(--label-violet-bg, #eee8fd);
+    color: var(--label-violet-text, #5735a8);
 }
 .idea-tag[data-color='blue'] {
-    background: #e4efff;
-    color: #28558d;
+    background: var(--label-blue-bg, #e4efff);
+    color: var(--label-blue-text, #28558d);
 }
 .idea-tag[data-color='green'] {
-    background: #e5f5ea;
-    color: #24684b;
+    background: var(--label-green-bg, #e5f5ea);
+    color: var(--label-green-text, #24684b);
 }
 .idea-tag[data-color='orange'] {
-    background: #fff0da;
-    color: #89521a;
+    background: var(--label-orange-bg, #fff0da);
+    color: var(--label-orange-text, #89521a);
 }
 .idea-tag[data-color='pink'] {
-    background: #fce8f3;
-    color: #86375f;
+    background: var(--label-pink-bg, #fce8f3);
+    color: var(--label-pink-text, #86375f);
 }
 .idea-card-footer {
     padding-top: 9px;
@@ -637,8 +641,21 @@
     .sidebar-create {
         display: none;
     }
+    .studio-sidebar-footer {
+        display: contents;
+    }
+    .button.studio-theme-switch {
+        grid-column: 2;
+        grid-row: 2;
+        justify-self: end;
+        justify-content: center;
+        width: var(--button-height);
+        padding: 0;
+    }
+    .studio-theme-switch .button-label {
+        display: none;
+    }
     .studio-account {
-        margin: 0;
         border: 0;
         padding: 0;
         grid-column: 2;

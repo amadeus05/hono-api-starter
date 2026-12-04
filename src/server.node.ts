@@ -10,13 +10,14 @@ import { poll } from './infrastructure/scheduler/poll';
 import { createPruneFinishedJobs, pruneFinishedJobs } from './app/Jobs/PruneFinishedJobs';
 import { cleanPendingMedia, createCleanPendingMedia } from './app/Jobs/CleanPendingMedia';
 import { MediaService } from './app/Services/MediaService';
+import { studioEntryPath } from './routes/studioEntry';
 
 const config = readConfig(process.env);
 const database = await openDatabase(config.DATABASE_URL);
 const container = new Container(database.db, config);
 const app = createApp(container);
 const web = fileURLToPath(new URL('../web/', import.meta.url));
-app.get('/', serveStatic({ path: './index.html', root: web }));
+app.get('/', (c) => c.redirect(studioEntryPath(new URL(c.req.url).searchParams)));
 app.get(
     '/workspace/*',
     serveStatic({ root: web, rewriteRequestPath: (path) => path.replace(/^\/workspace/, '') }),
@@ -28,7 +29,9 @@ app.get(
     serveStatic({ root: studio, rewriteRequestPath: (path) => path.replace(/^\/studio/, '') }),
     (c) => c.notFound(),
 );
-app.get('/studio/*', serveStatic({ path: './index.html', root: studio }));
+app.get('/studio/*', serveStatic({ path: './index.html', root: studio }), (c) =>
+    c.text('Соберите студию командой npm run frontend:build.', 503),
+);
 
 const server = serve({ fetch: app.fetch, hostname: config.HOST, port: config.PORT }, (info) => {
     console.info(`Starter listening on http://${config.HOST}:${info.port}`);

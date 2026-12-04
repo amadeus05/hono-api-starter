@@ -64,7 +64,12 @@ const activeScript = shallowRef<Script>();
 const editor = ref<InstanceType<typeof ScriptEditor>>();
 const creating = ref(false);
 const createOpen = ref(false);
-const editOpen = ref(false);
+const editOpen = computed({
+    get: () => route.query.edit === '1',
+    set: (open: boolean) => {
+        void router.replace({ query: { ...route.query, edit: open ? '1' : undefined } });
+    },
+});
 const loading = ref(true);
 const loadingScript = ref(false);
 const error = ref('');
@@ -74,7 +79,7 @@ const selectedId = computed(() => {
     return (match || variants.value[0])?.id;
 });
 const history = computed({
-    get: () => !showMaterials.value && route.query.versions === '1',
+    get: () => !showMaterials.value && !editOpen.value && route.query.versions === '1',
     set: (open: boolean) => {
         void router.replace({ query: { ...route.query, versions: open ? '1' : undefined } });
     },
@@ -98,7 +103,6 @@ async function loadIdea() {
     ideaRequest?.abort();
     scriptRequest?.abort();
     deleted = false;
-    editOpen.value = false;
     materialsVisited.value = showMaterials.value;
     idea.value = undefined;
     activeScript.value = undefined;
@@ -190,6 +194,7 @@ function sectionLocation(section: 'scripts' | 'materials' | 'animations') {
             view: section === 'scripts' ? undefined : 'materials',
             section: section === 'animations' ? 'animations' : undefined,
             versions: undefined,
+            edit: undefined,
         },
     };
 }
@@ -249,7 +254,6 @@ async function deleteIdea() {
     toast.success('Идея удалена', target.workingTitle);
     if (idea.value?.id !== target.id || demo.value !== isDemo) return;
     deleted = true;
-    editOpen.value = false;
     await router.replace(back.value);
 }
 

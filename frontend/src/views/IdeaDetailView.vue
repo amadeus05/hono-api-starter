@@ -341,56 +341,67 @@ onScopeDispose(() => {
         </EmptyState>
 
         <template v-else>
-            <header class="idea-detail-header">
-                <span class="idea-glyph detail-glyph"
-                    ><Lightbulb :size="28" aria-hidden="true"
-                /></span>
-                <div class="idea-detail-title">
-                    <span class="idea-stage" :data-stage="idea.status"
-                        ><i aria-hidden="true" />{{ stages[idea.status] }}</span
-                    >
-                    <h1 class="page-title">{{ idea.workingTitle }}</h1>
-                    <p class="page-subtitle">
-                        {{
-                            idea.premise ||
-                            'Добавь краткую задумку, чтобы к ней было проще вернуться.'
-                        }}
-                    </p>
-                    <div v-if="idea.tags?.length" class="idea-tags" aria-label="Теги идеи">
-                        <span
-                            v-for="tag in idea.tags"
-                            :key="tag.id"
-                            class="idea-tag"
-                            :data-color="tag.color"
-                            >{{ tag.name }}</span
+            <header class="idea-overview">
+                <div class="idea-overview-main">
+                    <span class="idea-glyph detail-glyph">
+                        <Lightbulb :size="22" aria-hidden="true" />
+                    </span>
+                    <div class="idea-overview-text">
+                        <div class="idea-overview-title">
+                            <h1 class="page-title">{{ idea.workingTitle }}</h1>
+                            <span class="idea-stage" :data-stage="idea.status"
+                                ><i aria-hidden="true" />{{ stages[idea.status] }}</span
+                            >
+                        </div>
+                        <p v-if="idea.premise" class="page-subtitle">{{ idea.premise }}</p>
+                        <div
+                            v-if="idea.tags?.length"
+                            class="idea-tags"
+                            role="group"
+                            aria-label="Теги идеи"
                         >
+                            <span
+                                v-for="tag in idea.tags"
+                                :key="tag.id"
+                                class="idea-tag"
+                                :data-color="tag.color"
+                                >{{ tag.name }}</span
+                            >
+                        </div>
                     </div>
+                    <BaseButton
+                        class="idea-overview-edit"
+                        variant="secondary"
+                        size="lg"
+                        aria-label="Редактировать"
+                        title="Редактировать"
+                        @click="editOpen = true"
+                    >
+                        <template #leading><Pencil /></template>Редактировать
+                    </BaseButton>
                 </div>
-                <BaseButton variant="secondary" @click="editOpen = true">
-                    <template #leading><Pencil /></template>Редактировать
-                </BaseButton>
+
+                <nav class="script-sections" aria-label="Разделы идеи">
+                    <BaseButton
+                        variant="ghost"
+                        :to="sectionLocation('scripts')"
+                        :aria-current="showMaterials ? undefined : 'page'"
+                    >
+                        <template #leading><Pencil /></template>Сценарии
+                    </BaseButton>
+                    <BaseButton
+                        variant="ghost"
+                        :to="sectionLocation(showAnimations ? 'animations' : 'materials')"
+                        :aria-current="showMaterials ? 'page' : undefined"
+                    >
+                        <template #leading><Paperclip /></template>Материалы
+                    </BaseButton>
+                </nav>
             </header>
             <details v-if="idea.notes" class="studio-surface detail-notes">
                 <summary>Заметки</summary>
                 <p>{{ idea.notes }}</p>
             </details>
-
-            <nav class="script-sections" aria-label="Разделы идеи">
-                <BaseButton
-                    variant="ghost"
-                    :to="sectionLocation('scripts')"
-                    :aria-current="showMaterials ? undefined : 'page'"
-                >
-                    <template #leading><Pencil /></template>Сценарии
-                </BaseButton>
-                <BaseButton
-                    variant="ghost"
-                    :to="sectionLocation(showAnimations ? 'animations' : 'materials')"
-                    :aria-current="showMaterials ? 'page' : undefined"
-                >
-                    <template #leading><Paperclip /></template>Материалы
-                </BaseButton>
-            </nav>
 
             <nav v-if="showMaterials" class="material-sections" aria-label="Разделы материалов">
                 <BaseButton

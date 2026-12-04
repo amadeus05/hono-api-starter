@@ -32,8 +32,14 @@ const fieldMin = ref('');
 const fieldMax = ref('');
 const scopes = [
     { value: 'idea', label: 'Идеи' },
+    { value: 'script', label: 'Сценарии' },
     { value: 'attachment', label: 'Материалы' },
 ];
+const scopePrefix: Record<Scope, string> = {
+    idea: '',
+    script: 'Сценарий · ',
+    attachment: 'Файл · ',
+};
 const selected = computed(() =>
     fields.value.find((field) => String(field.id) === selectedField.value),
 );
@@ -140,7 +146,7 @@ function applyField() {
     <AppDialog
         v-model="fieldOpen"
         title="Фильтр по полю"
-        description="Найди идеи по полям идеи или её материалов."
+        description="Найди идеи по полям идеи, сценария или материала."
         side="right"
     >
         <template #trigger>
@@ -149,8 +155,8 @@ function applyField() {
                 :class="{ 'filter-active': query.fieldId }"
                 @click="openFields"
             >
-                <template #leading><Layers3 /></template
-                >{{ query.fieldScope === 'attachment' ? 'Файл · ' : '' }}{{ activeField || 'Поле' }}
+                <template #leading><Layers3 /></template>{{ scopePrefix[query.fieldScope ?? 'idea']
+                }}{{ activeField || 'Поле' }}
             </BaseButton>
         </template>
         <div class="dialog-form">
@@ -219,7 +225,7 @@ function applyField() {
     <AppDialog
         v-model="tagOpen"
         title="Фильтр по тегу"
-        description="Выбери тег идеи или её материала."
+        description="Выбери тег идеи, сценария или материала."
         side="right"
     >
         <template #trigger>
@@ -228,8 +234,8 @@ function applyField() {
                 :class="{ 'filter-active': query.tagId }"
                 @click="openTags"
             >
-                <template #leading><TagIcon /></template
-                >{{ query.tagScope === 'attachment' ? 'Файл · ' : '' }}{{ activeTag || 'Тег' }}
+                <template #leading><TagIcon /></template>{{ scopePrefix[query.tagScope ?? 'idea']
+                }}{{ activeTag || 'Тег' }}
             </BaseButton>
         </template>
         <div class="dialog-form">

@@ -51,6 +51,7 @@ class IdeaResource extends BaseResource<IdeaWithDetails> {
             updatedAt,
             tags,
             fields,
+            matchedScript,
         } = this.raw;
         return {
             id,
@@ -63,6 +64,7 @@ class IdeaResource extends BaseResource<IdeaWithDetails> {
             updatedAt,
             tags,
             fields,
+            matchedScript,
         };
     }
 }

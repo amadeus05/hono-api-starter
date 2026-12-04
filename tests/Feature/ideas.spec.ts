@@ -84,6 +84,60 @@ it('stores custom field values per script and protects values across the shared 
     expect(await (await request(path, owner)).json()).toMatchObject({ fields: {} });
 });
 
+it('finds ideas by metadata on the same script and returns the first matching variant', async () => {
+    const owner = await register('ScriptFilterOwner');
+    const ideaId = await createIdea(owner, 'Moon disappears');
+    const ideaPath = `/ideas/${ideaId}`;
+    const scripts = `${ideaPath}/scripts`;
+    const first = await (await request(scripts, owner, 'POST', { label: 'First' })).json();
+    const second = await (await request(scripts, owner, 'POST', { label: 'Second' })).json();
+    const tag = await (await request('/tags', owner, 'POST', { name: 'Voice' })).json();
+    const field = await (
+        await request('/fields', owner, 'POST', { name: 'Duration', kind: 'number' })
+    ).json();
+    const tagIds = { tagIds: [tag.id] };
+    const values = { values: [{ fieldId: field.id, value: 45 }] };
+    const tagFilter = { tagScope: 'script', tagId: String(tag.id) };
+    const fieldFilter = { fieldScope: 'script', fieldId: String(field.id), fieldMin: '30' };
+    async function list(filters: Record<string, string>) {
+        const response = await request(`/ideas?${new URLSearchParams(filters)}`, owner);
+        expect(response.status).toBe(200);
+        return response.json();
+    }
+
+    expect((await request(`${scripts}/${first.id}/tags`, owner, 'PUT', tagIds)).status).toBe(200);
+    expect((await request(`${scripts}/${second.id}/fields`, owner, 'PUT', values)).status).toBe(
+        200,
+    );
+    expect(await list(tagFilter)).toMatchObject({
+        data: [{ id: ideaId, matchedScript: { id: first.id, label: 'First' } }],
+    });
+    expect(await list(fieldFilter)).toMatchObject({
+        data: [{ id: ideaId, matchedScript: { id: second.id, label: 'Second' } }],
+    });
+    expect(await list({ ...tagFilter, ...fieldFilter })).toMatchObject({
+        data: [],
+        meta: { total: 0 },
+    });
+
+    expect((await request(`${ideaPath}/tags`, owner, 'PUT', tagIds)).status).toBe(200);
+    expect(await list({ ...tagFilter, tagScope: 'idea', ...fieldFilter })).toMatchObject({
+        data: [{ id: ideaId, matchedScript: { id: second.id } }],
+    });
+    expect((await request(`${scripts}/${second.id}/tags`, owner, 'PUT', tagIds)).status).toBe(200);
+    expect(await list({ ...tagFilter, ...fieldFilter })).toMatchObject({
+        data: [{ id: ideaId, matchedScript: { id: second.id } }],
+    });
+
+    expect((await request(`${scripts}/${first.id}/fields`, owner, 'PUT', values)).status).toBe(200);
+    expect(await list({ ...tagFilter, ...fieldFilter, perPage: '1' })).toMatchObject({
+        data: [{ id: ideaId, matchedScript: { id: first.id, label: 'First' } }],
+        meta: { total: 1, lastPage: 1 },
+    });
+    const unfiltered = await list({});
+    expect(unfiltered.data[0]).not.toHaveProperty('matchedScript');
+});
+
 function request(path: string, token?: string, method = 'GET', payload?: unknown) {
     const headers = new Headers();
     if (token) headers.set('Authorization', `Bearer ${token}`);

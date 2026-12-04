@@ -1,11 +1,11 @@
-import { and, eq, exists, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, inArray, min, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import { BaseCrudService, type AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
-import { ideas, ideaTitleVariants, type Idea } from '../../database/schema/ideas';
+import { ideas, ideaTitleVariants, scriptVariants, type Idea } from '../../database/schema/ideas';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
 import type { FieldValue } from '../../database/schema/customFields';
-import { attachmentTags, ideaTags, tags, type Tag } from '../../database/schema/tags';
+import { attachmentTags, ideaTags, scriptTags, tags, type Tag } from '../../database/schema/tags';
 import type { CreateIdeaDto, IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { normalizeTag, tagColumns, TagService } from './TagService';
 import { FieldValueService } from './FieldValueService';
@@ -15,9 +15,11 @@ export type IdeaWithDetails = Idea & {
     titleVariants: string[];
     tags: Tag[];
     fields: Record<number, FieldValue>;
+    matchedScript?: { id: number; label: string };
 };
 
 const titleKey = (title: string) => title.trim().normalize('NFKC').toLowerCase();
+const fieldTargets = { idea: ideas.id, attachment: ideaAttachments.id, script: scriptVariants.id };
 
 export class IdeaService extends BaseCrudService<
     typeof ideas,
@@ -54,9 +56,24 @@ export class IdeaService extends BaseCrudService<
         const scope = params.fieldScope ?? 'idea';
         const fieldFilter = await new FieldValueService(this.db, this.ownerId, scope).filter(
             params,
-            scope === 'attachment' ? ideaAttachments.id : ideas.id,
+            fieldTargets[scope],
         );
-        return super.index({ ...params, fieldFilter });
+        const scriptTag =
+            params.tagId && params.tagScope === 'script'
+                ? exists(this.scriptTagQuery(params.tagId))
+                : undefined;
+        const scriptFilter = and(scriptTag, scope === 'script' ? fieldFilter : undefined);
+        const result = await super.index({ ...params, fieldFilter, scriptFilter });
+        if (!scriptFilter || !result.data.length) return result;
+
+        const matches = await this.findMatchingScripts(
+            result.data.map(({ id }) => id),
+            scriptFilter,
+        );
+        return {
+            ...result,
+            data: result.data.map((idea) => ({ ...idea, matchedScript: matches.get(idea.id) })),
+        };
     }
 
     protected override buildFilters({
@@ -66,11 +83,12 @@ export class IdeaService extends BaseCrudService<
         tagScope,
         fieldScope,
         fieldFilter,
-    }: Partial<IdeaQuery> & { fieldFilter?: SQL }) {
+        scriptFilter,
+    }: Partial<IdeaQuery> & { fieldFilter?: SQL; scriptFilter?: SQL }) {
         const filters = [];
-        if (fieldFilter && fieldScope !== 'attachment') filters.push(fieldFilter);
+        if (fieldFilter && (fieldScope ?? 'idea') === 'idea') filters.push(fieldFilter);
         if (status) filters.push(eq(ideas.status, status));
-        if (tagId && tagScope !== 'attachment') {
+        if (tagId && (tagScope ?? 'idea') === 'idea') {
             filters.push(
                 exists(
                     this.tagQuery().where(and(eq(ideaTags.ideaId, ideas.id), eq(tags.id, tagId))),
@@ -84,6 +102,13 @@ export class IdeaService extends BaseCrudService<
                 : undefined;
         if (attachmentField || attachmentTag) {
             filters.push(exists(this.attachmentQuery(attachmentTag, attachmentField)));
+        }
+        if (scriptFilter) {
+            const matchingScript = this.db
+                .select({ id: scriptVariants.id })
+                .from(scriptVariants)
+                .where(and(eq(scriptVariants.ideaId, ideas.id), scriptFilter));
+            filters.push(exists(matchingScript));
         }
         if (search) {
             const term = search.toLowerCase();
@@ -129,6 +154,31 @@ export class IdeaService extends BaseCrudService<
             .from(attachmentTags)
             .innerJoin(tags, and(eq(tags.id, attachmentTags.tagId), eq(tags.ownerId, this.ownerId)))
             .where(and(eq(attachmentTags.attachmentId, ideaAttachments.id), filter));
+    }
+
+    private scriptTagQuery(tagId: number) {
+        return this.db
+            .select({ id: scriptTags.tagId })
+            .from(scriptTags)
+            .innerJoin(tags, and(eq(tags.id, scriptTags.tagId), eq(tags.ownerId, this.ownerId)))
+            .where(and(eq(scriptTags.variantId, scriptVariants.id), eq(tags.id, tagId)));
+    }
+
+    private async findMatchingScripts(ideaIds: number[], scriptFilter: SQL) {
+        const firstMatches = this.db
+            .select({ id: min(scriptVariants.id) })
+            .from(scriptVariants)
+            .where(and(inArray(scriptVariants.ideaId, ideaIds), scriptFilter))
+            .groupBy(scriptVariants.ideaId);
+        const matches = await this.db
+            .select({
+                ideaId: scriptVariants.ideaId,
+                id: scriptVariants.id,
+                label: scriptVariants.label,
+            })
+            .from(scriptVariants)
+            .where(inArray(scriptVariants.id, firstMatches));
+        return new Map(matches.map(({ ideaId, id, label }) => [ideaId, { id, label }]));
     }
 
     private tagQuery() {

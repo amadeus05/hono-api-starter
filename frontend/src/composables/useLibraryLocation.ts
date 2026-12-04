@@ -15,6 +15,10 @@ function term(value: LocationQueryValue | LocationQueryValue[] | undefined, leng
     return typeof value === 'string' ? value.trim().slice(0, length) || undefined : undefined;
 }
 
+function scope(value: LocationQueryValue | LocationQueryValue[] | undefined) {
+    return value === 'attachment' || value === 'script' ? value : 'idea';
+}
+
 export function useLibraryLocation() {
     const route = useRoute();
     const router = useRouter();
@@ -34,17 +38,9 @@ export function useLibraryLocation() {
             sort_by: sort,
             sort_direction: sort === 'workingTitle' ? 'asc' : 'desc',
             tagId,
-            tagScope: tagId
-                ? current.tagScope === 'attachment'
-                    ? 'attachment'
-                    : 'idea'
-                : undefined,
+            tagScope: tagId ? scope(current.tagScope) : undefined,
             fieldId,
-            fieldScope: fieldId
-                ? current.fieldScope === 'attachment'
-                    ? 'attachment'
-                    : 'idea'
-                : undefined,
+            fieldScope: fieldId ? scope(current.fieldScope) : undefined,
             fieldValue,
             fieldMin: fieldId && !fieldValue ? term(current.fieldMin, 50) : undefined,
             fieldMax: fieldId && !fieldValue ? term(current.fieldMax, 50) : undefined,
@@ -59,12 +55,16 @@ export function useLibraryLocation() {
         });
     }
 
-    function ideaRoute(id: number, demo = false) {
+    function ideaRoute(id: number, demo = false, script?: number) {
         const from = router.resolve({ name: Routes.library, query: route.query }).fullPath;
         return {
             name: Routes.idea,
             params: { id },
-            query: { demo: demo ? '1' : undefined, from: from === '/' ? undefined : from },
+            query: {
+                demo: demo ? '1' : undefined,
+                from: from === '/' ? undefined : from,
+                script,
+            },
         };
     }
 

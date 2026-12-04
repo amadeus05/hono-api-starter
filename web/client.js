@@ -284,28 +284,47 @@ export function demoClient() {
             (fieldMax === undefined || value <= boundary(fieldMax))
         );
     }
-    function matchesMetadata(item, { tagId, tagScope, fieldScope, ...fieldFilter }, term) {
+    function filterIdea(
+        item,
+        { tagId, tagScope = 'idea', fieldScope = 'idea', ...fieldFilter },
+        term,
+    ) {
         const materials = attachments
             .filter((file) => file.ideaId === item.id)
             .map(presentAttachment);
-        const metadata = [item, ...materials].flatMap((record) =>
+        const tagNames = [item, ...materials].flatMap((record) =>
             record.tags.map((tag) => tag.name),
         );
-        const hasTag = (record) => record.tags.some((tag) => tag.id === tagId);
-        return (
-            [item.workingTitle, item.premise, ...item.titleVariants, ...metadata].some((text) =>
+        if (
+            ![item.workingTitle, item.premise, ...item.titleVariants, ...tagNames].some((text) =>
                 normalize(text).includes(term),
-            ) &&
-            (!tagId || tagScope === 'attachment' || hasTag(item)) &&
-            (fieldScope === 'attachment' || matchesField(item, fieldFilter)) &&
-            ((!(tagId && tagScope === 'attachment') &&
-                !(fieldFilter.fieldId && fieldScope === 'attachment')) ||
-                materials.some(
-                    (file) =>
-                        (!(tagId && tagScope === 'attachment') || hasTag(file)) &&
-                        (fieldScope !== 'attachment' || matchesField(file, fieldFilter)),
-                ))
+            )
+        )
+            return;
+
+        const filterTag = (scope) => tagId && tagScope === scope;
+        const filterField = (scope) => fieldFilter.fieldId && fieldScope === scope;
+        const matches = (scope, record) =>
+            (!filterTag(scope) || record.tags.some((tag) => tag.id === tagId)) &&
+            (!filterField(scope) || matchesField(record, fieldFilter));
+
+        if (!matches('idea', item)) return;
+        if (
+            (filterTag('attachment') || filterField('attachment')) &&
+            !materials.some((file) => matches('attachment', file))
+        )
+            return;
+        if (!filterTag('script') && !filterField('script')) return item;
+
+        const script = scripts.find(
+            ({ id, ideaId }) =>
+                ideaId === item.id &&
+                matches('script', {
+                    tags: assignedScriptTags(id),
+                    fields: scriptFields.get(id) ?? {},
+                }),
         );
+        if (script) return { ...item, matchedScript: { id: script.id, label: script.label } };
     }
     function find(items, id) {
         const item = items.find((item) => item.id === id);
@@ -426,24 +445,15 @@ export function demoClient() {
         }) {
             const term = normalize(search);
             const data = ideas
-                .map(presentIdea)
-                .filter(
-                    (item) =>
-                        (!status || item.status === status) &&
-                        matchesMetadata(
-                            item,
-                            {
-                                tagId,
-                                tagScope,
-                                fieldId,
-                                fieldScope,
-                                fieldValue,
-                                fieldMin,
-                                fieldMax,
-                            },
-                            term,
-                        ),
-                )
+                .filter((item) => !status || item.status === status)
+                .flatMap((idea) => {
+                    const item = filterIdea(
+                        presentIdea(idea),
+                        { tagId, tagScope, fieldId, fieldScope, fieldValue, fieldMin, fieldMax },
+                        term,
+                    );
+                    return item ? [item] : [];
+                })
                 .sort(
                     (a, b) =>
                         (direction === 'asc' ? 1 : -1) * a[order].localeCompare(b[order], 'ru') ||

@@ -222,7 +222,7 @@ async function created() {
                     v-for="idea in data.data"
                     :key="idea.id"
                     :idea="idea"
-                    :to="ideaRoute(idea.id, !profile)"
+                    :to="ideaRoute(idea.id, !profile, idea.matchedScript?.id)"
                 />
             </div>
 

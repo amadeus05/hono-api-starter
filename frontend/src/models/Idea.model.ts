@@ -20,7 +20,7 @@ export const sortOptions = [
 ] as const;
 export type IdeaSort = (typeof sortOptions)[number]['value'];
 
-export type Scope = 'idea' | 'attachment';
+export type Scope = 'idea' | 'attachment' | 'script';
 export type Tag = { id: number; name: string; color: string };
 export type TagDraft = Omit<Tag, 'id'>;
 export const fieldKinds = ['text', 'number', 'date', 'boolean', 'select', 'link'] as const;
@@ -61,6 +61,7 @@ export interface Idea {
     updatedAt: string;
     tags: Tag[];
     fields?: Record<number, FieldValue>;
+    matchedScript?: { id: number; label: string };
 }
 
 export type IdeaStore = Pick<Idea, 'workingTitle' | 'premise' | 'status'>;

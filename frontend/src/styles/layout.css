@@ -399,6 +399,24 @@
     gap: 4px;
     margin-top: 9px;
 }
+.idea-script-match {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 9px;
+    color: var(--accent-hover);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1.45;
+}
+.idea-script-match svg {
+    flex: none;
+}
+.idea-script-match span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .idea-tag {
     max-width: 100%;
     overflow: hidden;

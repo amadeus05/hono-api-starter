@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, Clock3, Lightbulb } from '@lucide/vue';
+import { ChevronRight, Clock3, Lightbulb, Pencil } from '@lucide/vue';
 import { RouterLink, type RouteLocationRaw } from 'vue-router';
 import { stages, type Idea } from '../../models/Idea.model';
 
@@ -13,7 +13,15 @@ function dateLabel(iso: string) {
 </script>
 
 <template>
-    <RouterLink class="studio-surface idea-card" :to="to" :aria-label="idea.workingTitle">
+    <RouterLink
+        class="studio-surface idea-card"
+        :to="to"
+        :aria-label="
+            idea.matchedScript
+                ? `${idea.workingTitle}. Сценарий «${idea.matchedScript.label}»`
+                : idea.workingTitle
+        "
+    >
         <div class="idea-card-head">
             <span class="idea-glyph"><Lightbulb :size="23" aria-hidden="true" /></span>
             <span class="idea-stage" :data-stage="idea.status"
@@ -33,6 +41,12 @@ function dateLabel(iso: string) {
                 >
                 <span v-if="idea.tags.length > 3" class="idea-tag"
                     >+{{ idea.tags.length - 3 }}</span
+                >
+            </div>
+            <div v-if="idea.matchedScript" class="idea-script-match">
+                <Pencil :size="14" aria-hidden="true" />
+                <span :title="idea.matchedScript.label"
+                    >Сценарий · {{ idea.matchedScript.label }}</span
                 >
             </div>
         </div>

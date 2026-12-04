@@ -61,7 +61,7 @@ export function attachmentTooLarge(limit: number) {
 
 export function readAttachment(
     source: ReadableStream<Uint8Array>,
-    format: ReturnType<typeof formatFor>,
+    format: { limit: number; matches: (bytes: Buffer) => boolean },
 ) {
     let size = 0;
     async function* checked() {

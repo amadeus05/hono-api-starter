@@ -57,6 +57,7 @@ export function liveClient(token) {
     const write = (path, method, body) => request(path, { token, method, body });
     const idea = (id) => `/ideas/${id}`;
     const attachments = (id) => `${idea(id)}/attachments`;
+    const animations = (id) => `${idea(id)}/animations`;
     const scripts = (id) => `${idea(id)}/scripts`;
     const script = (id, sid) => `${scripts(id)}/${sid}`;
     const versions = (id, sid) => `${script(id, sid)}/versions`;
@@ -67,6 +68,17 @@ export function liveClient(token) {
         createIdea: (body) => write('/ideas', 'POST', body),
         updateIdea: (id, body) => write(idea(id), 'PATCH', body),
         deleteIdea: (id) => write(idea(id), 'DELETE'),
+        animations: (id) => get(animations(id)),
+        createAnimation: (id, body) => write(animations(id), 'POST', body),
+        uploadAnimation: (id, animationId, file, note, onProgress) =>
+            uploadFile(
+                `${animations(id)}/${animationId}/versions?${new URLSearchParams({ name: file.name, note })}`,
+                token,
+                file,
+                onProgress,
+            ),
+        setCurrentAnimation: (id, animationId, versionId) =>
+            write(`${animations(id)}/${animationId}/versions/${versionId}/current`, 'PUT'),
         attachments: (id) => get(attachments(id)),
         uploadAttachment: (id, file, variantId, onProgress) =>
             uploadFile(

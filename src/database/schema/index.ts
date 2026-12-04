@@ -7,3 +7,4 @@ export * from './ideas';
 export * from './tags';
 export * from './customFields';
 export * from './ideaAttachments';
+export * from './animations';

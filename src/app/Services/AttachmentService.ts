@@ -1,9 +1,10 @@
-import { and, desc, eq, inArray, type GetColumnData } from 'drizzle-orm';
+import { and, desc, eq, inArray, or, type GetColumnData } from 'drizzle-orm';
 import { sign, verify } from 'hono/jwt';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
+import { animations, animationVersions } from '../../database/schema/animations';
 import { ideas, scriptVariants } from '../../database/schema/ideas';
 import { media } from '../../database/schema/media';
 import { attachmentTags, tags, type Tag } from '../../database/schema/tags';
@@ -180,17 +181,25 @@ export class AttachmentService {
         ownerId: number,
         ideaId?: number,
     ): Promise<StoredAttachment[]> {
+        const scope = and(
+            eq(ideas.ownerId, ownerId),
+            ideaId === undefined ? undefined : eq(ideas.id, ideaId),
+        );
         const ids = db
             .select({ id: ideaAttachments.mediaId })
             .from(ideaAttachments)
             .innerJoin(ideas, eq(ideas.id, ideaAttachments.ideaId))
-            .where(
-                and(
-                    eq(ideas.ownerId, ownerId),
-                    ideaId === undefined ? undefined : eq(ideas.id, ideaId),
-                ),
-            );
-        return db.delete(media).where(inArray(media.id, ids)).returning(fileColumns);
+            .where(scope);
+        const animationFiles = db
+            .select({ id: animationVersions.mediaId })
+            .from(animationVersions)
+            .innerJoin(animations, eq(animations.id, animationVersions.animationId))
+            .innerJoin(ideas, eq(ideas.id, animations.ideaId))
+            .where(scope);
+        return db
+            .delete(media)
+            .where(or(inArray(media.id, ids), inArray(media.id, animationFiles)))
+            .returning(fileColumns);
     }
 
     removeFiles(files: StoredAttachment[]) {

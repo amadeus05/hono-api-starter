@@ -1469,6 +1469,134 @@ h1 {
     font-size: 1.35rem;
     letter-spacing: -0.036em;
 }
+.animations-panel {
+    margin-bottom: 14px;
+}
+.animation-list,
+.animation-versions {
+    display: grid;
+    gap: 8px;
+}
+.animation-card {
+    border: 1px solid var(--line);
+    border-radius: 11px;
+    padding: 11px 13px;
+}
+.animation-card-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 9px;
+}
+.animation-card-heading h3 {
+    font-size: 0.96rem;
+    overflow-wrap: anywhere;
+}
+.animation-card-heading small,
+.animation-version small {
+    display: block;
+    color: var(--muted);
+    font-size: 0.78rem;
+    margin-top: 3px;
+    overflow-wrap: anywhere;
+}
+.animation-card-heading .button,
+.animation-version .button {
+    min-height: 34px;
+    font-size: 0.81rem;
+}
+.animation-versions {
+    margin-top: 12px;
+}
+.animation-version {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 8px 10px;
+    border-radius: 9px;
+    background: #faf8fe;
+}
+.animation-version-copy {
+    min-width: 0;
+    flex: 1 1 180px;
+}
+.animation-version-title,
+.animation-version-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.animation-version p {
+    margin-top: 4px;
+    font-size: 0.84rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.animation-current {
+    color: #26644f;
+    background: #e4f5ee;
+    border-radius: 6px;
+    padding: 2px 6px;
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+.animation-empty {
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.55;
+}
+.animation-card > .animation-empty {
+    margin-top: 9px;
+}
+.animation-preview {
+    display: block;
+    width: 100%;
+    height: min(62dvh, 52vw);
+    min-height: 210px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+}
+.animation-file-picker {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 5px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: #faf8fe;
+}
+.animation-file-picker .button {
+    flex: none;
+    min-height: 34px;
+    padding: 5px 9px;
+}
+.animation-file-name {
+    min-width: 0;
+    padding-inline-end: 5px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--muted);
+}
+.animation-file-name.has-file {
+    color: var(--ink);
+    font-weight: 700;
+}
+@media (max-width: 430px) {
+    .animation-card-heading {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+    .animation-card-heading .button {
+        grid-column: 1 / -1;
+        justify-self: start;
+    }
+}
 .materials-drop {
     display: flex;
     gap: 12px;

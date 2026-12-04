@@ -2,6 +2,7 @@ import { ApiError, demoClient, liveClient, request, stages } from './client.js';
 import { icon } from './icons.js';
 import { createFieldUI, metadataScopePicker } from './fields.js';
 import { mountAttachments } from './attachments.js';
+import { mountAnimations } from './animations.js';
 
 const app = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -328,7 +329,7 @@ function details() {
         </div>
         ${
             materialsOpen
-                ? '<div id="materials"></div>'
+                ? '<div id="animations"></div><div id="materials"></div>'
                 : `<div class="detail-workspace ${historyOpen && editor ? 'with-history' : ''}">
             <section class="variants" aria-label="Варианты сценария">
                 <div class="variant-heading"><h2>Сценарии</h2><button class="icon-button" data-action="new-script" aria-label="Добавить сценарий" title="Добавить сценарий">${icon('plus', 18)}</button></div>
@@ -365,6 +366,16 @@ function render() {
     const main = document.querySelector('#main');
     main.innerHTML = idea ? details() : library();
     if (idea && materialsOpen) {
+        mountAnimations(main.querySelector('#animations'), {
+            client,
+            ideaId: idea.id,
+            variants,
+            currentVariantId: editor?.id,
+            escape,
+            showDialog,
+            notify,
+            message,
+        });
         mountAttachments(main.querySelector('#materials'), {
             client,
             ideaId: idea.id,

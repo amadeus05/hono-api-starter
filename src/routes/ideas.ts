@@ -2,6 +2,13 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { IdeaController } from '../app/Http/Controllers/IdeaController';
 import { AttachmentController } from '../app/Http/Controllers/AttachmentController';
+import { AnimationController } from '../app/Http/Controllers/AnimationController';
+import {
+    AnimationParamsSchema,
+    AnimationVersionParamsSchema,
+    CreateAnimationSchema,
+    UploadAnimationSchema,
+} from '../app/Http/Requests/AnimationRequests';
 import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
 import {
     CreateIdeaSchema,
@@ -29,6 +36,7 @@ export function createIdeaRoutes() {
     const routes = new Hono<AppEnv>();
     const ideas = new IdeaController();
     const attachments = new AttachmentController();
+    const animation = new AnimationController();
     const ideaBody = bodyLimit({ maxSize: 64 * 1024 });
     const scriptBody = bodyLimit({ maxSize: 1024 * 1024 });
     const smallBody = bodyLimit({ maxSize: 8 * 1024 });
@@ -48,6 +56,19 @@ export function createIdeaRoutes() {
     routes.get(scripts, ideas.listScripts);
     routes.post(scripts, scriptBody, validate(CreateScriptSchema), ideas.createScript);
     routes.put('/:id/tags', smallBody, validate(IdeaTagsSchema), ideas.updateTags);
+    routes.get('/:id/animations', animation.list);
+    routes.post('/:id/animations', smallBody, validate(CreateAnimationSchema), animation.create);
+    routes.post(
+        '/:id/animations/:animationId/versions',
+        validate(AnimationParamsSchema, 'param'),
+        validate(UploadAnimationSchema, 'query'),
+        animation.upload,
+    );
+    routes.put(
+        '/:id/animations/:animationId/versions/:versionId/current',
+        validate(AnimationVersionParamsSchema, 'param'),
+        animation.setCurrent,
+    );
     routes.get('/:id/attachments', attachments.list);
     routes.post('/:id/attachments', validate(AttachmentUploadSchema, 'query'), attachments.upload);
     routes.patch(

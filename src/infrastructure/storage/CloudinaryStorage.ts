@@ -4,7 +4,7 @@ import { v2 as cloudinary, type UploadApiOptions } from 'cloudinary';
 import { AppException } from '../../core/AppException';
 import type { Container } from '../../core/container';
 
-const types: Record<string, { resource: 'video' | 'image'; format: string }> = {
+const types: Record<string, { resource: 'video' | 'image' | 'raw'; format: string }> = {
     'image/png': { resource: 'image', format: 'png' },
     'image/jpeg': { resource: 'image', format: 'jpg' },
     'image/gif': { resource: 'image', format: 'gif' },
@@ -13,6 +13,7 @@ const types: Record<string, { resource: 'video' | 'image'; format: string }> = {
     'audio/mpeg': { resource: 'video', format: 'mp3' },
     'video/mp4': { resource: 'video', format: 'mp4' },
     'video/webm': { resource: 'video', format: 'webm' },
+    'text/html': { resource: 'raw', format: 'html' },
 };
 
 export class CloudinaryStorage {
@@ -32,7 +33,7 @@ export class CloudinaryStorage {
 
     async write(fileName: string, mimeType: string, source: AsyncIterable<Uint8Array>) {
         const options: UploadApiOptions = {
-            public_id: this.publicId(fileName),
+            public_id: this.publicId(fileName, mimeType),
             resource_type: this.typeFor(mimeType).resource,
             type: 'authenticated',
             overwrite: false,
@@ -64,9 +65,9 @@ export class CloudinaryStorage {
         range?: { start: number; end: number },
     ) {
         const { resource, format } = this.typeFor(mimeType);
-        const url = cloudinary.url(this.publicId(fileName), {
+        const url = cloudinary.url(this.publicId(fileName, mimeType), {
             resource_type: resource,
-            format,
+            format: resource === 'raw' ? undefined : format,
             type: 'authenticated',
             secure: true,
             sign_url: true,
@@ -99,7 +100,7 @@ export class CloudinaryStorage {
 
     async remove(fileName: string, mimeType: string) {
         const result = await cloudinary.uploader
-            .destroy(this.publicId(fileName), {
+            .destroy(this.publicId(fileName, mimeType), {
                 resource_type: this.typeFor(mimeType).resource,
                 type: 'authenticated',
                 invalidate: true,
@@ -117,9 +118,10 @@ export class CloudinaryStorage {
         return type;
     }
 
-    private publicId(fileName: string) {
+    private publicId(fileName: string, mimeType: string) {
         if (!/^[a-f0-9-]{36}$/.test(fileName)) throw new Error('Invalid storage key');
-        return `what-if/${fileName}`;
+        const { resource, format } = this.typeFor(mimeType);
+        return `what-if/${fileName}${resource === 'raw' ? `.${format}` : ''}`;
     }
 
     private unavailable(action: string, status?: number) {

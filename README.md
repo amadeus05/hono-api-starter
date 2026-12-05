@@ -44,16 +44,22 @@ npm run dev
 
 ## Cloudflare Workers
 
+В Node.js `DB_DRIVER=sqlite` использует `DATABASE_URL` с путём `file:`. Для `DB_DRIVER=turso` задай `TURSO_DATABASE_URL` и `TURSO_AUTH_TOKEN`. `npm run db:migrate`, `rbac:grant-admin` и команды `jobs:*` используют тот же драйвер. Ключ `npm run db:migrate -- --turso` позволяет явно применить миграции к Turso.
+
 `REGISTRATION_ENABLED=false` закрывает создание аккаунтов. Существующие аккаунты могут войти. Node.js читает настройку из `.env` и по умолчанию разрешает регистрацию. Worker по умолчанию закрывает регистрацию. Для первого аккаунта временно задай `REGISTRATION_ENABLED=true` в настройках Worker, создай аккаунт и верни `false`. Локальный Worker читает эту переменную из `.dev.vars`.
 
 Worker отдаёт Vue по `/studio/` и запускает тот же Hono API по `/api/v1/`. Для базы используется Turso через libSQL. Материалы и версии HTML в этом режиме хранятся в Cloudinary. Обычный `npm run dev` по-прежнему запускает Node.js с локальной базой.
 
 1. Задай `TURSO_DATABASE_URL` и `TURSO_AUTH_TOKEN` в серверном `.env` и выполни `npm run db:migrate -- --turso`. Чтобы перенести текущую библиотеку, создай базу из резервной копии SQLite через `turso db create <name> --from-dump <backup.sql>` перед запуском миграций. Если переносишь метаданные уже загруженных файлов, укажи тот же аккаунт Cloudinary.
-2. Скопируй `.dev.vars.example` в `.dev.vars` и заполни `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `JWT_SECRET` и `CLOUDINARY_URL`. Для Cloudinary также можно задать `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` и `CLOUDINARY_API_SECRET` вместо URL.
+2. Скопируй `.dev.vars.example` в `.dev.vars` и заполни `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `JWT_SECRET` и `CLOUDINARY_URL`. Worker по умолчанию использует `DB_DRIVER=turso`. Для Cloudinary также можно задать `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` и `CLOUDINARY_API_SECRET` вместо URL.
 3. Запусти `npm run worker:dev`. Wrangler соберёт Vue и подготовит публичные ресурсы в `.worker-assets/`. Открой адрес, который напечатает Wrangler.
 4. Для публикации авторизуйся через `npx wrangler login`, проверь сборку через `npx wrangler deploy --dry-run` и выполни `npx wrangler deploy --secrets-file .dev.vars.production`. В `.dev.vars.production` укажи значения для опубликованной студии. Оба файла исключены из Git.
 
 Worker не использует локальную папку `data/uploads` как постоянное хранилище. Файлы, ранее сохранённые там, нужно перенести отдельно. Загрузка аватаров через локальный драйвер и опрос фоновых задач относятся к запуску на Node.js.
+
+### TODO
+
+- Подключить R2 для материалов и HTML-анимаций. Добавить `MEDIA_STORAGE=r2` и привязку `MEDIA_BUCKET`, сохранив чтение старых файлов по `disk`.
 
 ## Vue-библиотека
 

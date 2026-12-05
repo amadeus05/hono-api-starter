@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { databaseSettings } from './infrastructure/storage/databaseConfig';
 
 const ConfigSchema = z
     .object({
         HOST: z.string().min(1).default('127.0.0.1'),
         PORT: z.coerce.number().int().min(1).max(65535).default(8787),
-        DATABASE_URL: z.string().default('file:./data/starter.sqlite'),
+        ...databaseSettings,
         REGISTRATION_ENABLED: z
             .enum(['true', 'false'])
             .default('true')

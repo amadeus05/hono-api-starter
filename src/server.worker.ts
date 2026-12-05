@@ -1,14 +1,14 @@
-import { createClient } from '@libsql/client/web';
-import { drizzle } from 'drizzle-orm/libsql';
 import { createApp } from './app';
 import { readConfig } from './config';
 import { Container } from './core/container';
 import { studioEntryPath } from './routes/studioEntry';
+import { openTurso } from './infrastructure/storage/turso';
 
 interface WorkerEnv {
     ASSETS: { fetch(request: Request): Promise<Response> };
-    TURSO_DATABASE_URL: string;
-    TURSO_AUTH_TOKEN: string;
+    DB_DRIVER?: string;
+    TURSO_DATABASE_URL?: string;
+    TURSO_AUTH_TOKEN?: string;
     JWT_SECRET: string;
     REGISTRATION_ENABLED?: string;
     CLOUDINARY_URL?: string;
@@ -53,9 +53,14 @@ export default {
         if (path !== '/health' && path !== '/api/v1' && !path.startsWith('/api/v1/'))
             return notFound();
 
-        const { ASSETS, TURSO_DATABASE_URL, TURSO_AUTH_TOKEN, ...vars } = env;
-        if (!TURSO_DATABASE_URL?.trim() || !TURSO_AUTH_TOKEN?.trim()) {
-            console.error('[Worker] TURSO_DATABASE_URL or TURSO_AUTH_TOKEN is missing');
+        const { ASSETS, ...vars } = env;
+        const driver = vars.DB_DRIVER ?? 'turso';
+        if (
+            driver !== 'turso' ||
+            !vars.TURSO_DATABASE_URL?.trim() ||
+            !vars.TURSO_AUTH_TOKEN?.trim()
+        ) {
+            console.error('[Worker] Expected DB_DRIVER=turso with Turso credentials');
             return Response.json(
                 { code: 'DATABASE_UNAVAILABLE', message: 'Database is unavailable' },
                 { status: 503 },
@@ -64,16 +69,16 @@ export default {
 
         const config = readConfig({
             ...vars,
+            DB_DRIVER: driver,
             REGISTRATION_ENABLED: vars.REGISTRATION_ENABLED ?? 'false',
-            DATABASE_URL: TURSO_DATABASE_URL,
             MEDIA_STORAGE: 'cloudinary',
         });
-        const client = createClient({ url: TURSO_DATABASE_URL, authToken: TURSO_AUTH_TOKEN });
+        const database = openTurso(config);
         try {
-            const app = createApp(new Container(drizzle(client), config));
+            const app = createApp(new Container(database.db, config));
             return await app.fetch(request, env);
         } finally {
-            client.close();
+            database.close();
         }
     },
 };

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { readConfig } from './config';
 import { Container } from './core/container';
-import { openDatabase } from './infrastructure/storage/database';
+import { openConfiguredDatabase } from './infrastructure/storage/database';
 import { Scheduler } from './infrastructure/scheduler/Scheduler';
 import { poll } from './infrastructure/scheduler/poll';
 import { createPruneFinishedJobs, pruneFinishedJobs } from './app/Jobs/PruneFinishedJobs';
@@ -13,7 +13,7 @@ import { MediaService } from './app/Services/MediaService';
 import { studioEntryPath } from './routes/studioEntry';
 
 const config = readConfig(process.env);
-const database = await openDatabase(config.DATABASE_URL);
+const database = await openConfiguredDatabase(config);
 const container = new Container(database.db, config);
 const app = createApp(container);
 const workspace = fileURLToPath(new URL('../frontend/workspace/', import.meta.url));

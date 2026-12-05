@@ -6,7 +6,7 @@
     "compatibility_flags": ["nodejs_compat"],
     "build": {
         "command": "npm run worker:assets",
-        "watch_dir": ["frontend/src", "frontend/index.html", "web", "shared"],
+        "watch_dir": ["frontend/src", "frontend/index.html", "frontend/workspace", "shared"],
     },
     "assets": {
         "directory": ".worker-assets",

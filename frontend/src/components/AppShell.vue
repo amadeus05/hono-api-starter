@@ -9,8 +9,6 @@ import {
     Clapperboard,
     Inbox,
     Layers3,
-    Lightbulb,
-    LogIn,
     LogOut,
     Moon,
     PanelsTopLeft,
@@ -28,7 +26,7 @@ import { useColorTheme } from '../composables/useColorTheme';
 import BaseButton from './ui/BaseButton.vue';
 import ErrorLanguageButton from './ui/ErrorLanguageButton.vue';
 
-const emit = defineEmits<{ newIdea: []; signIn: [] }>();
+const emit = defineEmits<{ newIdea: [] }>();
 const route = useRoute();
 const router = useRouter();
 const { profile, signOut } = useSession();
@@ -246,21 +244,6 @@ async function logout() {
                             :loading="loggingOut"
                         >
                             <template #leading><LogOut /></template>
-                        </BaseButton>
-                    </template>
-                    <template v-else>
-                        <span class="account-avatar"
-                            ><Lightbulb :size="16" aria-hidden="true"
-                        /></span>
-                        <span class="account-name"><strong>Демо-режим</strong></span>
-                        <BaseButton
-                            variant="secondary"
-                            size="sm"
-                            class="studio-sign-in"
-                            title="Войти"
-                            @click="emit('signIn')"
-                        >
-                            <template #leading><LogIn /></template>Войти
                         </BaseButton>
                     </template>
                 </div>

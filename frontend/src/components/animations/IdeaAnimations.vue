@@ -20,9 +20,7 @@ const props = defineProps<{
     api: AnimationsApi;
     scripts: readonly Script[];
     currentVariantId?: number;
-    demo: boolean;
 }>();
-const emit = defineEmits<{ signIn: [] }>();
 const items = shallowRef<AnimationVariant[]>([]);
 const createOpen = ref(false);
 const uploading = ref(false);
@@ -31,7 +29,7 @@ const error = ref(false);
 let request: AbortController | undefined;
 
 async function load() {
-    if (props.demo || loading.value) return;
+    if (loading.value) return;
     const context = new AbortController();
     request = context;
     loading.value = true;
@@ -93,7 +91,6 @@ defineExpose({ uploading });
                 >
             </div>
             <AnimationCreateDialog
-                v-if="!demo"
                 v-model="createOpen"
                 :create="create"
                 :initial-label="items.length ? '' : 'Основная анимация'"
@@ -107,15 +104,7 @@ defineExpose({ uploading });
                 </template>
             </AnimationCreateDialog>
         </header>
-        <EmptyState v-if="demo" title="Войди, чтобы сохранять анимации">
-            <template #icon><Clapperboard :size="23" /></template>
-            <BaseButton variant="secondary" size="sm" @click="emit('signIn')"
-                >Войти в аккаунт</BaseButton
-            >
-        </EmptyState>
-        <p v-else-if="loading" class="muted-text material-loading" role="status">
-            Загружаем анимации…
-        </p>
+        <p v-if="loading" class="muted-text material-loading" role="status">Загружаем анимации…</p>
         <div v-else-if="error" class="material-load-error">
             <p class="muted-text" role="status">Не удалось загрузить анимации.</p>
             <BaseButton variant="secondary" size="sm" @click="load">Повторить</BaseButton>

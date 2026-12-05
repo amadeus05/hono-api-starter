@@ -28,7 +28,6 @@ export default defineConfig(({ command, mode }) => {
             fs: {
                 allow: [
                     searchForWorkspaceRoot(process.cwd()),
-                    fileURLToPath(new URL('../web/', import.meta.url)),
                     fileURLToPath(new URL('../shared/', import.meta.url)),
                 ],
             },

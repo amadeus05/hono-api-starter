@@ -1,4 +1,4 @@
-import { ApiError as TransportError, uploadFile } from '../../../web/client.js';
+import { ApiError as TransportError, uploadFile } from './uploadTransport.js';
 
 export type ErrorParams = Record<string, string | number | boolean | null>;
 export type ErrorText = { code?: string; params?: ErrorParams; message?: string };

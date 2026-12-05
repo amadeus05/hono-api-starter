@@ -4,7 +4,6 @@ import { Layers3, Tag as TagIcon } from '@lucide/vue';
 import type { LocationQueryRaw } from 'vue-router';
 import type { ErrorText } from '../../api/http';
 import { createMetadataApi } from '../../api/metadataApi';
-import { useSession } from '../../composables/useSession';
 import { describeError, translateError } from '../../format/apiErrors';
 import type { Field, IdeaQuery, Scope, Tag } from '../../models/Idea.model';
 import AppDialog from '../ui/AppDialog.vue';
@@ -15,8 +14,7 @@ import TextField from '../ui/TextField.vue';
 
 const props = defineProps<{ query: IdeaQuery }>();
 const emit = defineEmits<{ apply: [patch: LocationQueryRaw] }>();
-const { profile } = useSession();
-const api = computed(() => createMetadataApi(!profile.value));
+const api = createMetadataApi();
 
 const tags = ref<Tag[]>([]);
 const fields = ref<Field[]>([]);
@@ -74,7 +72,7 @@ onScopeDispose(() => requests.abort());
 async function loadTags() {
     tagError.value = undefined;
     try {
-        tags.value = (await api.value.listTags(requests.signal)).data;
+        tags.value = (await api.listTags(requests.signal)).data;
     } catch (failure) {
         if (!requests.signal.aborted) tagError.value = describeError(failure, 'LOAD_FAILED');
     }
@@ -83,7 +81,7 @@ async function loadTags() {
 async function loadFields() {
     fieldError.value = undefined;
     try {
-        fields.value = (await api.value.listFields(requests.signal)).data;
+        fields.value = (await api.listFields(requests.signal)).data;
     } catch (failure) {
         if (!requests.signal.aborted) fieldError.value = describeError(failure, 'LOAD_FAILED');
     }

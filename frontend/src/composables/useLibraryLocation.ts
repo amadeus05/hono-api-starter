@@ -55,13 +55,12 @@ export function useLibraryLocation() {
         });
     }
 
-    function ideaRoute(id: number, demo = false, script?: number) {
+    function ideaRoute(id: number, script?: number) {
         const from = router.resolve({ name: Routes.library, query: route.query }).fullPath;
         return {
             name: Routes.idea,
             params: { id },
             query: {
-                demo: demo ? '1' : undefined,
                 from: from.includes('?') ? from : undefined,
                 script,
             },

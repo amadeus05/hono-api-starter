@@ -26,7 +26,6 @@ function destination() {
     const target = router.resolve(next);
     if (target.name === Routes.login || target.name === Routes.notFound || !target.name)
         return { name: Routes.dashboard };
-    if (target.name === Routes.idea && target.query.demo === '1') return { name: Routes.library };
     if (target.name === Routes.library) {
         const { tagId, tagScope, fieldId, fieldScope, fieldValue, fieldMin, fieldMax, ...query } =
             target.query;

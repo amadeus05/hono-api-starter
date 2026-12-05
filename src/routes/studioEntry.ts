@@ -56,7 +56,6 @@ export function studioEntryPath(query: URLSearchParams) {
             params.set('versions', '1');
         }
         if (query.get('edit') === '1') params.set('edit', '1');
-        if (query.get('demo') === '1') params.set('demo', '1');
         const from = librarySource(query, idea);
         if (from) params.set('from', from);
     }

@@ -84,8 +84,7 @@
     justify-content: space-between;
     gap: 4px;
 }
-.button.studio-sidebar-toggle,
-.studio-sign-in .button-icon {
+.button.studio-sidebar-toggle {
     display: none;
 }
 .studio-nav {
@@ -1038,17 +1037,12 @@
         justify-content: center;
         padding-inline: 0;
     }
-    .studio-shell--compact
-        :is(.studio-nav, .sidebar-create, .studio-theme-switch, .studio-sign-in)
-        .button-label {
+    .studio-shell--compact :is(.studio-nav, .sidebar-create, .studio-theme-switch) .button-label {
         position: absolute;
         width: 1px;
         height: 1px;
         overflow: hidden;
         clip-path: inset(50%);
-    }
-    .studio-shell--compact .studio-sign-in .button-icon {
-        display: inline-flex;
     }
 }
 @media (min-width: 721px) and (max-height: 820px) {

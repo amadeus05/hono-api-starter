@@ -16,11 +16,11 @@ const config = readConfig(process.env);
 const database = await openDatabase(config.DATABASE_URL);
 const container = new Container(database.db, config);
 const app = createApp(container);
-const web = fileURLToPath(new URL('../web/', import.meta.url));
+const workspace = fileURLToPath(new URL('../frontend/workspace/', import.meta.url));
 app.get('/', (c) => c.redirect(studioEntryPath(new URL(c.req.url).searchParams)));
 app.get(
     '/workspace/*',
-    serveStatic({ root: web, rewriteRequestPath: (path) => path.replace(/^\/workspace/, '') }),
+    serveStatic({ root: workspace, rewriteRequestPath: (path) => path.replace(/^\/workspace/, '') }),
 );
 const studio = fileURLToPath(new URL('../frontend/dist/', import.meta.url));
 app.get('/studio', (c) => c.redirect('/studio/' + new URL(c.req.url).search));

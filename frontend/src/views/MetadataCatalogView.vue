@@ -4,7 +4,6 @@ import { Layers3, Pencil, Plus, Search, Tag as TagIcon, Trash2 } from '@lucide/v
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import type { ErrorText } from '../api/http';
 import { createMetadataApi } from '../api/metadataApi';
-import { useSession } from '../composables/useSession';
 import { toast } from '../composables/useToast';
 import { describeError, translateError } from '../format/apiErrors';
 import { fieldDraft, kindLabels, parseField } from '../components/metadata/fieldDraft';
@@ -22,8 +21,7 @@ type Entry = Field | Tag;
 const props = defineProps<{ kind: 'tags' | 'fields' }>();
 const route = useRoute();
 const router = useRouter();
-const { profile } = useSession();
-const api = computed(() => createMetadataApi(!profile.value));
+const api = createMetadataApi();
 const fields = computed(() => props.kind === 'fields');
 const title = computed(() => (fields.value ? 'Кастомные поля' : 'Теги'));
 const addLabel = computed(() => (fields.value ? 'Добавить поле' : 'Добавить тег'));
@@ -114,7 +112,7 @@ async function save() {
     if (busy.value) return;
     clearErrors();
     const current = editing.value;
-    const catalog = api.value;
+    const catalog = api;
     const parsed = parseField(field.value);
     const tagName = tag.value.name.trim();
     if (fields.value && Object.keys(parsed.errors).length) {
@@ -173,8 +171,8 @@ async function remove() {
     if (!entry) return;
     busy.value = true;
     try {
-        if (isField(entry)) await api.value.deleteField(entry.id);
-        else await api.value.deleteTag(entry.id);
+        if (isField(entry)) await api.deleteField(entry.id);
+        else await api.deleteTag(entry.id);
         entries.value = entries.value.filter(({ id }) => id !== entry.id);
         toast.success(isField(entry) ? 'Поле удалено' : 'Тег удалён', entry.name);
     } finally {

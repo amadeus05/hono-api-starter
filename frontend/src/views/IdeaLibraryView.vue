@@ -215,7 +215,7 @@ async function created() {
                     :key="idea.id"
                     :idea="idea"
                     :layout="view"
-                    :to="ideaRoute(idea.id, !profile, idea.matchedScript?.id)"
+                    :to="ideaRoute(idea.id, idea.matchedScript?.id)"
                 />
             </div>
 

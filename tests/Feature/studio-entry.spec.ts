@@ -19,13 +19,12 @@ describe('studio entry links', () => {
     });
 
     it('keeps the scenario and subsection on old idea links', () => {
-        const url = entry('idea=42&script=7&view=materials&section=animations&demo=1');
+        const url = entry('idea=42&script=7&view=materials&section=animations');
         expect(url.pathname).toBe('/studio/ideas/42');
         expect(Object.fromEntries(url.searchParams)).toEqual({
             script: '7',
             view: 'materials',
             section: 'animations',
-            demo: '1',
         });
     });
 

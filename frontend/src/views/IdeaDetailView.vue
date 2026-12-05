@@ -13,7 +13,7 @@ import {
 import { createAnimationsApi } from '../api/animationsApi';
 import { createAttachmentsApi } from '../api/attachmentsApi';
 import { ApiError } from '../api/http';
-import { demoStudio, ideasApi } from '../api/ideasApi';
+import { ideasApi } from '../api/ideasApi';
 import { createMetadataApi } from '../api/metadataApi';
 import { createScriptsApi } from '../api/scriptsApi';
 import { withPageLoading } from '../composables/usePageLoader';
@@ -40,18 +40,15 @@ import IdeaMaterials from '../components/materials/IdeaMaterials.vue';
 import IdeaAnimations from '../components/animations/IdeaAnimations.vue';
 import '../styles/editor.css';
 
-const emit = defineEmits<{ signIn: [] }>();
 const route = useRoute();
 const router = useRouter();
 const { profile } = useSession();
 const id = computed(() => ideaId(route.params.id));
-const demo = computed(() => route.query.demo === '1');
-const needsAccount = computed(() => !demo.value && !profile.value);
 const back = computed(() => libraryLocation(router, route.query.from));
-const api = computed(() => createScriptsApi(id.value || 0, demo.value));
-const attachmentsApi = computed(() => createAttachmentsApi(id.value || 0, demo.value));
+const api = computed(() => createScriptsApi(id.value || 0));
+const attachmentsApi = computed(() => createAttachmentsApi(id.value || 0));
 const animationsApi = computed(() => createAnimationsApi(id.value || 0));
-const metadataApi = computed(() => createMetadataApi(demo.value));
+const metadataApi = createMetadataApi();
 const showMaterials = computed(() => route.query.view === 'materials');
 const showAnimations = computed(() => showMaterials.value && route.query.section === 'animations');
 const materialsVisited = ref(showMaterials.value);
@@ -84,7 +81,7 @@ const history = computed({
     },
 });
 function draftKey(script: Script | undefined) {
-    return !demo.value && profile.value && script
+    return profile.value && script
         ? ['what-if-vue:draft', profile.value.id, script.ideaId, script.id].join(':')
         : undefined;
 }
@@ -110,7 +107,7 @@ async function loadIdea() {
     loadingScript.value = false;
     error.value = '';
     const currentId = id.value;
-    if (!currentId || needsAccount.value) {
+    if (!currentId) {
         loading.value = false;
         return;
     }
@@ -121,9 +118,7 @@ async function loadIdea() {
     try {
         const [item, scripts] = await withPageLoading(() =>
             Promise.all([
-                demo.value
-                    ? demoStudio.idea(currentId)
-                    : ideasApi.show(currentId, { signal: request.signal }),
+                ideasApi.show(currentId, { signal: request.signal }),
                 api.value.list(request.signal),
             ]),
         );
@@ -264,9 +259,7 @@ async function deleteVariant(script: Script) {
 function updateIdea(changes: IdeaUpdate) {
     const target = idea.value;
     if (!target) return Promise.reject(new Error('Идея недоступна.'));
-    return demo.value
-        ? demoStudio.updateIdea(target.id, changes)
-        : ideasApi.update(target.id, changes);
+    return ideasApi.update(target.id, changes);
 }
 
 function replaceIdea(updated: Idea) {
@@ -308,17 +301,15 @@ function ideaFieldsDeleted(ids: number[]) {
 async function deleteIdea() {
     const target = idea.value;
     if (!target || !(await canLeave())) throw new Error();
-    const isDemo = demo.value;
-    if (isDemo) await demoStudio.deleteIdea(target.id);
-    else await ideasApi.delete(target.id);
+    await ideasApi.delete(target.id);
     toast.success('Идея удалена', target.workingTitle);
-    if (idea.value?.id !== target.id || demo.value !== isDemo) return;
+    if (idea.value?.id !== target.id) return;
     deleted = true;
     await router.replace(back.value);
 }
 
 watch(
-    [id, demo, needsAccount],
+    id,
     () => {
         void loadIdea();
     },
@@ -338,7 +329,6 @@ onBeforeRouteLeave(canLeave);
 onBeforeRouteUpdate((to, from) => {
     if (
         to.params.id !== from.params.id ||
-        to.query.demo !== from.query.demo ||
         resolveScriptId(to.query.script) !== resolveScriptId(from.query.script)
     )
         return canLeave();
@@ -362,15 +352,7 @@ onScopeDispose(() => {
         <BaseButton variant="ghost" size="sm" class="idea-back" :to="back">
             <template #leading><ArrowLeft /></template>Библиотека
         </BaseButton>
-        <EmptyState
-            v-if="needsAccount"
-            class="studio-surface"
-            title="Войди, чтобы открыть идею"
-            description="Эта идея находится в личной библиотеке."
-        >
-            <BaseButton @click="emit('signIn')">Войти</BaseButton>
-        </EmptyState>
-        <div v-else-if="loading" class="studio-surface editor-placeholder" role="status">
+        <div v-if="loading" class="studio-surface editor-placeholder" role="status">
             <span class="muted-text">Открываем идею…</span>
         </div>
         <EmptyState v-else-if="!idea" class="studio-surface" :title="error || 'Идея не найдена'">
@@ -477,10 +459,8 @@ onScopeDispose(() => {
                 ref="animationsPanel"
                 :key="idea.id"
                 :api="animationsApi"
-                :demo="demo"
                 :scripts="variants"
                 :current-variant-id="selectedId"
-                @sign-in="emit('signIn')"
             />
 
             <div v-show="!showMaterials" class="script-workspace">

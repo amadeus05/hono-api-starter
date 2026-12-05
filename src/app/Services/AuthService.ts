@@ -10,6 +10,7 @@ export class AuthService {
     constructor(private readonly container: Container) {}
 
     async register(dto: RegisterDto) {
+        this.checkRegistration();
         const passwordHash = await hashPassword(dto.password);
         const [user] = await this.container.db
             .insert(users)
@@ -58,6 +59,7 @@ export class AuthService {
             .where(eq(users.telegramId, telegramId))
             .limit(1);
         if (existing) return existing.id;
+        this.checkRegistration();
 
         const [created] = await this.container.db
             .insert(users)
@@ -77,6 +79,14 @@ export class AuthService {
             .where(eq(users.id, id))
             .limit(1);
         return Boolean(account);
+    }
+
+    private checkRegistration() {
+        if (!this.container.config.REGISTRATION_ENABLED) {
+            throw new AppException('Registration is disabled', 403, undefined, {
+                code: 'REGISTRATION_DISABLED',
+            });
+        }
     }
 
     private invalidCredentials() {

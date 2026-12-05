@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { z } from 'zod';
 import type { ErrorText } from '../api/http';
 import { useColorTheme } from '../composables/useColorTheme';
@@ -35,6 +35,16 @@ function destination() {
 }
 
 const mode = ref<'login' | 'register'>('login');
+const registrationEnabled = ref(false);
+onMounted(async () => {
+    try {
+        const response = await fetch('/api/v1/auth/settings');
+        if (response.ok)
+            registrationEnabled.value = (await response.json()).registrationEnabled === true;
+    } catch {
+        registrationEnabled.value = false;
+    }
+});
 const form = ref({ name: '', email: '', password: '' });
 const { issues, errors, clearError } = useFormErrors();
 const busy = ref(false);
@@ -156,7 +166,12 @@ async function submit() {
                     {{ mode === 'register' ? 'Создать аккаунт' : 'Войти' }}
                 </BaseButton>
             </form>
-            <BaseButton variant="ghost" :disabled="busy" @click="switchMode">
+            <BaseButton
+                v-if="registrationEnabled"
+                variant="ghost"
+                :disabled="busy"
+                @click="switchMode"
+            >
                 {{ mode === 'register' ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт' }}
             </BaseButton>
         </section>

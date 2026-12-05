@@ -37,6 +37,7 @@ const messages = {
     UNAUTHORIZED: ['Войди, чтобы продолжить.', 'Sign in to continue.'],
     SESSION_EXPIRED: ['Сеанс завершился.', 'Your session expired.'],
     FORBIDDEN: ['Нет доступа к этому действию.', 'You do not have access to this action.'],
+    REGISTRATION_DISABLED: ['Регистрация закрыта.', 'Registration is closed.'],
     RESOURCE_NOT_FOUND: ['Запись не найдена.', 'The record could not be found.'],
     CONFLICT: ['Данные изменились. Попробуй ещё раз.', 'The data changed. Try again.'],
     PAYLOAD_TOO_LARGE: [

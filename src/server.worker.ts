@@ -10,6 +10,7 @@ interface WorkerEnv {
     TURSO_DATABASE_URL: string;
     TURSO_AUTH_TOKEN: string;
     JWT_SECRET: string;
+    REGISTRATION_ENABLED?: string;
     CLOUDINARY_URL?: string;
     CLOUDINARY_CLOUD_NAME?: string;
     CLOUDINARY_API_KEY?: string;
@@ -63,6 +64,7 @@ export default {
 
         const config = readConfig({
             ...vars,
+            REGISTRATION_ENABLED: vars.REGISTRATION_ENABLED ?? 'false',
             DATABASE_URL: TURSO_DATABASE_URL,
             MEDIA_STORAGE: 'cloudinary',
         });

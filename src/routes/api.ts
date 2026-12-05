@@ -37,8 +37,24 @@ export function createApiRoutes(config: Config) {
     api.use('/auth/*', bodyLimit({ maxSize: 16 * 1024 }));
     api.post('/auth/session', auth.refresh);
     api.delete('/auth/session', auth.logout);
+    api.get('/auth/settings', (c) =>
+        c.json(
+            {
+                registrationEnabled:
+                    config.REGISTRATION_ENABLED && config.AUTH_PROVIDERS.includes('password'),
+            },
+            200,
+            { 'Cache-Control': 'no-store' },
+        ),
+    );
     if (config.AUTH_PROVIDERS.includes('password')) {
-        api.post('/auth/register', validate(RegisterSchema, 'json'), auth.register);
+        if (config.REGISTRATION_ENABLED) {
+            api.post('/auth/register', validate(RegisterSchema, 'json'), auth.register);
+        } else {
+            api.post('/auth/register', (c) =>
+                c.json({ code: 'REGISTRATION_DISABLED', message: 'Registration is disabled' }, 403),
+            );
+        }
         api.post('/auth/login', validate(LoginSchema, 'json'), auth.login);
     }
     if (config.AUTH_PROVIDERS.includes('telegram')) {

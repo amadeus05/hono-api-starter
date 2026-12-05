@@ -44,6 +44,8 @@ npm run dev
 
 ## Cloudflare Workers
 
+`REGISTRATION_ENABLED=false` закрывает создание аккаунтов. Существующие аккаунты могут войти. Node.js читает настройку из `.env` и по умолчанию разрешает регистрацию. Worker по умолчанию закрывает регистрацию. Для первого аккаунта временно задай `REGISTRATION_ENABLED=true` в настройках Worker, создай аккаунт и верни `false`. Локальный Worker читает эту переменную из `.dev.vars`.
+
 Worker отдаёт Vue по `/studio/` и запускает тот же Hono API по `/api/v1/`. Для базы используется Turso через libSQL. Материалы и версии HTML в этом режиме хранятся в Cloudinary. Обычный `npm run dev` по-прежнему запускает Node.js с локальной базой.
 
 1. Задай `TURSO_DATABASE_URL` и `TURSO_AUTH_TOKEN` в серверном `.env` и выполни `npm run db:migrate -- --turso`. Чтобы перенести текущую библиотеку, создай базу из резервной копии SQLite через `turso db create <name> --from-dump <backup.sql>` перед запуском миграций. Если переносишь метаданные уже загруженных файлов, укажи тот же аккаунт Cloudinary.

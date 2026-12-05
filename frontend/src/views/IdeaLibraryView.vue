@@ -20,7 +20,6 @@ const create = defineModel<boolean>('create', { required: true });
 const emit = defineEmits<{ newIdea: [] }>();
 const { profile } = useSession();
 const { query, view, navigate, ideaRoute } = useLibraryLocation();
-const layouts = ['grid', 'list'] as const;
 const { data, loading, error, reload } = useResourceList(listIdeas, query, (page) =>
     navigate({ page: page === 1 ? undefined : page }, true),
 );
@@ -204,32 +203,20 @@ async function created() {
                 >
                 <BaseButton v-else @click="emit('newIdea')">Создать идею</BaseButton>
             </EmptyState>
-            <div v-else class="idea-layouts">
-                <template v-for="layout in layouts" :key="layout">
-                    <div
-                        :class="[
-                            'idea-grid',
-                            'idea-grid--' + layout,
-                            {
-                                'studio-surface': layout === 'list',
-                                'idea-grid--hidden': layout !== view,
-                            },
-                        ]"
-                        :inert="layout !== view"
-                    >
-                        <div v-if="layout === 'list'" class="idea-list-header" aria-hidden="true">
-                            <span>Идея</span><span>Теги</span><span>Этап</span
-                            ><span>Обновлено</span>
-                        </div>
-                        <IdeaCard
-                            v-for="idea in data.data"
-                            :key="idea.id"
-                            :idea="idea"
-                            :layout="layout"
-                            :to="ideaRoute(idea.id, !profile, idea.matchedScript?.id)"
-                        />
-                    </div>
-                </template>
+            <div
+                v-else
+                :class="['idea-grid', 'idea-grid--' + view, { 'studio-surface': view === 'list' }]"
+            >
+                <div v-if="view === 'list'" class="idea-list-header" aria-hidden="true">
+                    <span>Идея</span><span>Теги</span><span>Этап</span><span>Обновлено</span>
+                </div>
+                <IdeaCard
+                    v-for="idea in data.data"
+                    :key="idea.id"
+                    :idea="idea"
+                    :layout="view"
+                    :to="ideaRoute(idea.id, !profile, idea.matchedScript?.id)"
+                />
             </div>
 
             <BasePagination

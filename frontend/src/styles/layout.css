@@ -470,23 +470,6 @@
     container-type: inline-size;
     display: block;
 }
-.idea-layouts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-}
-.idea-layouts > .idea-grid {
-    grid-area: 1 / 1;
-    align-self: start;
-}
-.idea-grid--hidden {
-    visibility: hidden;
-}
-.idea-layouts > .idea-grid--list {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: max-content;
-    gap: 0;
-}
 .idea-card,
 .idea-skeleton {
     min-height: 190px;

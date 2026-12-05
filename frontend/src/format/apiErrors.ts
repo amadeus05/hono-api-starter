@@ -101,6 +101,14 @@ const messages = {
         'Файл не соответствует поддерживаемому формату.',
         'The file does not match a supported format.',
     ],
+    ATTACHMENT_FILENAME_INVALID: [
+        'Укажи непустое имя файла без косых черт и управляющих символов, затем выбери файл заново.',
+        'Give the file a non-empty name without slashes or control characters, then select it again.',
+    ],
+    ATTACHMENT_SCOPE_INVALID: [
+        'Выбери сценарий заново или прикрепи файл к идее.',
+        'Select a script again or attach the file to the idea.',
+    ],
     ATTACHMENT_UPDATE_EMPTY: [
         'Укажи название файла, заметку или сценарий.',
         'Provide a file name, note, or script.',
@@ -191,6 +199,16 @@ const parameterized: Record<string, (params: ErrorParams) => Message> = {
         typeof maxMiB === 'number'
             ? [`Лимит для этого файла — ${maxMiB} МБ.`, `The limit for this file is ${maxMiB} MB.`]
             : ['Файл слишком большой.', 'The file is too large.'],
+    ATTACHMENT_FILENAME_TOO_LONG: ({ max }) =>
+        typeof max === 'number'
+            ? [
+                  `Сократи имя файла до ${max} символов вместе с расширением и выбери его заново.`,
+                  `Shorten the file name to ${max} characters including the extension, then select it again.`,
+              ]
+            : [
+                  'Сократи имя файла и выбери его заново.',
+                  'Shorten the file name and select it again.',
+              ],
     TITLE_VARIANTS_LIMIT: ({ max = 100 }) => [
         `Можно сохранить до ${max} вариантов названия.`,
         `You can save up to ${max} title variants.`,

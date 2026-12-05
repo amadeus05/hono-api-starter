@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue';
 import { z } from 'zod';
+import {
+    attachmentFilenameLimit,
+    attachmentFilenamePattern,
+} from '../../../../shared/attachmentFilename';
 import type { ErrorText } from '../../api/http';
 import { toast } from '../../composables/useToast';
 import { describeError, translateError } from '../../format/apiErrors';
@@ -24,8 +28,8 @@ const schema = z.object({
         .string()
         .trim()
         .min(1, 'Введи название файла.')
-        .max(180, 'Максимум 180 символов.')
-        .regex(/^[^\x00-\x1f\x7f/\\]+$/, 'Убери косые черты и управляющие символы.'),
+        .max(attachmentFilenameLimit)
+        .regex(attachmentFilenamePattern, 'Убери косые черты и управляющие символы.'),
     note: z.string().trim().max(1000, 'Максимум 1000 символов.'),
     variantId: z.number().nullable(),
 });
@@ -97,7 +101,7 @@ async function save() {
                 v-model="form.name"
                 label="Название"
                 name="name"
-                maxlength="180"
+                :maxlength="attachmentFilenameLimit"
                 required
                 :disabled="saving"
                 :errors="errors.name"

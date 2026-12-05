@@ -29,6 +29,7 @@ export default defineConfig(({ command, mode }) => {
                 allow: [
                     searchForWorkspaceRoot(process.cwd()),
                     fileURLToPath(new URL('../web/', import.meta.url)),
+                    fileURLToPath(new URL('../shared/', import.meta.url)),
                 ],
             },
             proxy: {

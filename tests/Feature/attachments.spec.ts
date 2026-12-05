@@ -111,6 +111,12 @@ it('rejects mislabeled files, limits uploads, and isolates served SVGs', async (
     const owner = await register('owner');
     const ideaId = await createIdea(owner);
     const html = new TextEncoder().encode('<html>not an SVG</html>');
+    const longName = await upload(ideaId, owner, `${'a'.repeat(177)}.svg`, html);
+    expect(longName.status).toBe(422);
+    expect(await longName.json()).toMatchObject({
+        code: 'VALIDATION_FAILED',
+        fieldErrors: { name: [{ code: 'TOO_LONG', params: { max: 180 } }] },
+    });
     expect((await upload(ideaId, owner, 'wrong.svg', html)).status).toBe(415);
     expect((await upload(ideaId, owner, 'animation.html', html)).status).toBe(415);
     const oversized = await upload(ideaId, owner, 'large.svg', new Uint8Array(2 * 1024 * 1024 + 1));

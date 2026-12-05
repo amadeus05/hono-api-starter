@@ -193,6 +193,7 @@
 
 .upload-file {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 6px;
     padding: 10px;
     border: 1px solid var(--line);
@@ -208,7 +209,9 @@
 
 .upload-file-line strong {
     min-width: 0;
-    overflow-wrap: anywhere;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 13px;
 }
 
@@ -230,6 +233,7 @@
 
 .upload-error {
     color: var(--danger);
+    font-size: 13px;
 }
 
 @media (max-width: 480px) {

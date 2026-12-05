@@ -3,6 +3,7 @@ import { pipeline } from 'node:stream/promises';
 import { v2 as cloudinary, type UploadApiOptions } from 'cloudinary';
 import { AppException } from '../../core/AppException';
 import type { Container } from '../../core/container';
+import type { AttachmentDriver, AttachmentRange, StoredAttachment } from './AttachmentDriver';
 
 const types: Record<string, { resource: 'video' | 'image' | 'raw'; format: string }> = {
     'image/png': { resource: 'image', format: 'png' },
@@ -16,7 +17,7 @@ const types: Record<string, { resource: 'video' | 'image' | 'raw'; format: strin
     'text/html': { resource: 'raw', format: 'html' },
 };
 
-export class CloudinaryStorage {
+export class CloudinaryStorage implements AttachmentDriver {
     constructor(container: Container) {
         const credentials = container.config.cloudinary;
         if (!credentials)
@@ -31,7 +32,7 @@ export class CloudinaryStorage {
         });
     }
 
-    async write(fileName: string, mimeType: string, source: AsyncIterable<Uint8Array>) {
+    async write({ fileName, mimeType }: StoredAttachment, source: AsyncIterable<Uint8Array>) {
         const options: UploadApiOptions = {
             public_id: this.publicId(fileName, mimeType),
             resource_type: this.typeFor(mimeType).resource,
@@ -59,10 +60,8 @@ export class CloudinaryStorage {
     }
 
     async open(
-        fileName: string,
-        mimeType: string,
-        size: number,
-        range?: { start: number; end: number },
+        { fileName, mimeType, size }: StoredAttachment & { size: number },
+        range?: AttachmentRange,
     ) {
         const { resource, format } = this.typeFor(mimeType);
         const url = cloudinary.url(this.publicId(fileName, mimeType), {
@@ -100,7 +99,7 @@ export class CloudinaryStorage {
         return response.body;
     }
 
-    async remove(fileName: string, mimeType: string) {
+    async remove({ fileName, mimeType }: StoredAttachment) {
         const result = await cloudinary.uploader
             .destroy(this.publicId(fileName, mimeType), {
                 resource_type: this.typeFor(mimeType).resource,

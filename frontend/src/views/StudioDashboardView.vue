@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowRef } from 'vue';
-import { ArrowRight, Clapperboard, Inbox, LayoutGrid, Plus, Sparkles } from '@lucide/vue';
+import { ArrowRight, Plus, Sparkles } from '@lucide/vue';
 import { RouterLink } from 'vue-router';
 import { summarizeIdeas } from '../api/ideasApi';
 import { withPageLoading } from '../composables/usePageLoader';
 import { useSession } from '../composables/useSession';
-import { stages, type IdeaStatusCount } from '../models/Idea.model';
+import { stageOptions, type IdeaStatusCount } from '../models/Idea.model';
 import { Routes } from '../router/routes';
 import BaseButton from '../components/ui/BaseButton.vue';
 import NewIdeaDialog from '../components/ideas/NewIdeaDialog.vue';
@@ -17,19 +17,12 @@ const summary = shallowRef<IdeaStatusCount[]>();
 const loading = ref(true);
 const failed = ref(false);
 const formatter = new Intl.NumberFormat('ru-RU');
-const cards = [
-    { key: 'total', label: 'Всего идей', icon: LayoutGrid },
-    { key: 'inbox', label: stages.inbox, icon: Inbox },
-    { key: 'producing', label: stages.producing, icon: Clapperboard },
-    { key: 'published', label: stages.published, icon: Sparkles },
-] as const;
-const stats = computed(() =>
-    cards.map((card) => ({
-        ...card,
-        count:
-            card.key === 'total'
-                ? (summary.value?.reduce((total, { count }) => total + count, 0) ?? 0)
-                : (summary.value?.find(({ status }) => status === card.key)?.count ?? 0),
+const counts = computed(() => new Map(summary.value?.map(({ status, count }) => [status, count])));
+const total = computed(() => summary.value?.reduce((sum, { count }) => sum + count, 0) ?? 0);
+const breakdown = computed(() =>
+    stageOptions.map((stage) => ({
+        ...stage,
+        count: counts.value.get(stage.value) ?? 0,
     })),
 );
 let active: AbortController | undefined;
@@ -75,34 +68,30 @@ void load();
                     <template #leading><Plus /></template>Записать идею
                 </BaseButton>
             </div>
-        </section>
 
-        <section aria-label="Сводка по идеям" :aria-busy="loading">
-            <div v-if="failed" class="dashboard-summary-error studio-surface">
-                <p role="alert">Не удалось загрузить сводку.</p>
-                <BaseButton size="sm" variant="secondary" @click="load">Повторить</BaseButton>
-            </div>
-            <div v-else class="dashboard-stats">
-                <RouterLink
-                    v-for="card in stats"
-                    :key="card.key"
-                    :to="{
-                        name: Routes.library,
-                        query: card.key === 'total' ? {} : { status: card.key },
-                    }"
-                    class="studio-surface dashboard-stat"
-                    :data-stat="card.key"
-                >
-                    <span class="dashboard-stat-icon">
-                        <component :is="card.icon" :size="18" aria-hidden="true" />
-                    </span>
-                    <ArrowRight class="dashboard-stat-arrow" :size="16" aria-hidden="true" />
-                    <span class="dashboard-stat-label">{{ card.label }}</span>
-                    <strong class="dashboard-stat-value">
-                        {{ summary ? formatter.format(card.count) : '—' }}
-                    </strong>
-                </RouterLink>
-            </div>
+            <section class="dashboard-summary" aria-label="Сводка по идеям" :aria-busy="loading">
+                <div v-if="failed" class="dashboard-summary-error">
+                    <p role="alert">Не удалось загрузить сводку.</p>
+                    <BaseButton size="sm" variant="secondary" @click="load">Повторить</BaseButton>
+                </div>
+                <template v-else>
+                    <div class="dashboard-total">
+                        <strong>{{ summary ? formatter.format(total) : '—' }}</strong>
+                        <span>Всего идей</span>
+                    </div>
+                    <div class="dashboard-stage-track" aria-hidden="true">
+                        <span v-for="stage in breakdown" :key="stage.value" :data-stage="stage.value" :style="{ flexGrow: stage.count }" />
+                    </div>
+                    <ul class="dashboard-stage-list" aria-label="Идеи по этапам">
+                        <li v-for="stage in breakdown" :key="stage.value" :data-stage="stage.value">
+                            <RouterLink :to="{ name: Routes.library, query: { status: stage.value } }">
+                                <span>{{ stage.label }}</span>
+                                <strong>{{ summary ? formatter.format(stage.count) : '—' }}</strong>
+                            </RouterLink>
+                        </li>
+                    </ul>
+                </template>
+            </section>
         </section>
 
         <NewIdeaDialog v-if="profile" v-model="create" @created="load" />

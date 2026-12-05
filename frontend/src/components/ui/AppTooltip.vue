@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref, type ComponentPublicInstance } from 'vue';
 import {
     TooltipArrow,
     TooltipContent,
@@ -8,13 +9,21 @@ import {
     TooltipTrigger,
 } from 'reka-ui';
 
-defineProps<{ text: string }>();
+const props = defineProps<{ text: string; overflowSelector?: string }>();
+const trigger = ref<ComponentPublicInstance>();
+const open = ref(false);
+
+function updateOpen(next: boolean) {
+    const element = trigger.value?.$el;
+    const label = props.overflowSelector ? element?.querySelector(props.overflowSelector) : element;
+    open.value = next && label instanceof HTMLElement && label.scrollWidth > label.clientWidth;
+}
 </script>
 
 <template>
     <TooltipProvider :delay-duration="350">
-        <TooltipRoot>
-            <TooltipTrigger as-child><slot /></TooltipTrigger>
+        <TooltipRoot :open="open" @update:open="updateOpen">
+            <TooltipTrigger ref="trigger" as-child><slot /></TooltipTrigger>
             <TooltipPortal>
                 <TooltipContent class="studio-tooltip" :side-offset="8" :collision-padding="12">
                     {{ text }}

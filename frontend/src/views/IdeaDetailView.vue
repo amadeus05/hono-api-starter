@@ -498,7 +498,7 @@ onScopeDispose(() => {
                         </BaseButton>
                     </header>
                     <div v-for="script in variants" :key="script.id" class="script-item-row">
-                        <AppTooltip :text="script.label">
+                        <AppTooltip :text="script.label" overflow-selector=".button-label">
                             <BaseButton
                                 variant="ghost"
                                 block

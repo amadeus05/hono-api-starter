@@ -918,10 +918,6 @@
     background: var(--danger-soft);
     font-size: 13px;
 }
-.auth-switch {
-    margin-right: auto;
-}
-
 @media (max-width: 1140px) {
     .studio-shell {
         grid-template-columns: 192px minmax(0, 1fr);

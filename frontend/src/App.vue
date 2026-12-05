@@ -12,7 +12,6 @@ import { Routes } from './router/routes';
 
 const { visible } = usePageLoader();
 const { profile, checking, failure, checkSession } = useSession();
-const auth = ref(false);
 const create = ref(false);
 const createAfterAuth = ref(false);
 const route = useRoute();
@@ -27,17 +26,20 @@ async function newIdea() {
     if (profile.value) create.value = true;
     else {
         createAfterAuth.value = true;
-        auth.value = true;
+        await openLogin();
     }
 }
 
-watch(profile, (user) => {
+function openLogin() {
+    return router.push({ name: Routes.login, query: { next: route.fullPath } });
+}
+
+watch([profile, () => route.name], ([user, name]) => {
     if (!user) create.value = false;
-    else if (createAfterAuth.value) create.value = true;
+    if (name === Routes.login) return;
+    if (user && createAfterAuth.value && (name === Routes.library || name === Routes.dashboard))
+        create.value = true;
     createAfterAuth.value = false;
-});
-watch(auth, (open) => {
-    if (!open) createAfterAuth.value = false;
 });
 
 function restoreSession(event: PageTransitionEvent) {
@@ -52,7 +54,8 @@ onUnmounted(() => window.removeEventListener('pageshow', restoreSession));
 </script>
 
 <template>
-    <AppShell v-model:auth="auth" @new-idea="newIdea">
+    <RouterView v-if="route.name === Routes.login" />
+    <AppShell v-else @sign-in="openLogin" @new-idea="newIdea">
         <div v-if="checking" class="studio-page studio-session-status">Открываем студию…</div>
         <div v-else-if="failure" class="studio-page">
             <section class="studio-surface">
@@ -68,11 +71,16 @@ onUnmounted(() => window.removeEventListener('pageshow', restoreSession));
             <component
                 v-if="route.name === Routes.library || route.name === Routes.dashboard"
                 :is="Component"
-                :key="profile?.id ?? 'demo'"
+                :key="'collection:' + (profile?.id ?? 'demo')"
                 v-model:create="create"
                 @new-idea="newIdea"
             />
-            <component v-else :is="Component" :key="profile?.id ?? 'demo'" @sign-in="auth = true" />
+            <component
+                v-else
+                :is="Component"
+                :key="'page:' + (profile?.id ?? 'demo')"
+                @sign-in="openLogin"
+            />
         </RouterView>
     </AppShell>
 

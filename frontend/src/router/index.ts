@@ -9,6 +9,12 @@ export const router = createRouter({
     history: createWebHistory(import.meta.env.BASE_URL),
     routes: [
         {
+            path: '/login',
+            name: Routes.login,
+            component: () => import('../views/LoginView.vue'),
+            meta: { title: 'Вход' },
+        },
+        {
             path: '/',
             name: Routes.dashboard,
             component: () => import('../views/StudioDashboardView.vue'),

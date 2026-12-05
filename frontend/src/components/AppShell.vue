@@ -25,12 +25,10 @@ import { stageOptions } from '../models/Idea.model';
 import { useSession } from '../composables/useSession';
 import { toast } from '../composables/useToast';
 import { useColorTheme } from '../composables/useColorTheme';
-import AuthDialog from './ideas/AuthDialog.vue';
 import BaseButton from './ui/BaseButton.vue';
 import ErrorLanguageButton from './ui/ErrorLanguageButton.vue';
 
-const emit = defineEmits<{ newIdea: [] }>();
-const auth = defineModel<boolean>('auth', { required: true });
+const emit = defineEmits<{ newIdea: []; signIn: [] }>();
 const route = useRoute();
 const router = useRouter();
 const { profile, signOut } = useSession();
@@ -81,25 +79,6 @@ async function logout() {
         toast.error('Не удалось выйти. Попробуй ещё раз.');
     } finally {
         loggingOut.value = false;
-    }
-}
-
-function signedIn() {
-    if (route.name === Routes.idea && route.query.demo === '1') {
-        void router.replace({ name: Routes.library });
-    } else if (route.name === Routes.library && (route.query.tagId || route.query.fieldId)) {
-        void router.replace({
-            query: {
-                ...route.query,
-                tagId: undefined,
-                tagScope: undefined,
-                fieldId: undefined,
-                fieldScope: undefined,
-                fieldValue: undefined,
-                fieldMin: undefined,
-                fieldMax: undefined,
-            },
-        });
     }
 }
 </script>
@@ -279,7 +258,7 @@ function signedIn() {
                             size="sm"
                             class="studio-sign-in"
                             title="Войти"
-                            @click="auth = true"
+                            @click="emit('signIn')"
                         >
                             <template #leading><LogIn /></template>Войти
                         </BaseButton>
@@ -289,6 +268,4 @@ function signedIn() {
         </aside>
         <main id="main" class="studio-main" tabindex="-1"><slot /></main>
     </div>
-
-    <AuthDialog v-model="auth" @signed-in="signedIn" />
 </template>

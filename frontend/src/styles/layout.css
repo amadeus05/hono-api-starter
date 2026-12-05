@@ -419,6 +419,7 @@
 }
 .idea-layouts > .idea-grid {
     grid-area: 1 / 1;
+    align-self: start;
 }
 .idea-grid--hidden {
     visibility: hidden;

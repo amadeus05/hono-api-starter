@@ -14,6 +14,7 @@ import { useScriptDraft } from '../../composables/useScriptDraft';
 import { toast } from '../../composables/useToast';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
+import AppTooltip from '../ui/AppTooltip.vue';
 import BaseTextControl from '../ui/BaseTextControl.vue';
 import ScriptHistory from './ScriptHistory.vue';
 import ScriptLabelDialog from './ScriptLabelDialog.vue';
@@ -205,8 +206,10 @@ defineExpose({ prepareToLeave, updateTag, removeFields, currentText: () => text.
         @keydown="saveShortcut"
     >
         <header class="script-editor-header">
-            <div>
-                <h2 class="panel-title">{{ script.label }}</h2>
+            <div class="script-editor-heading">
+                <AppTooltip :text="script.label">
+                    <h2 class="panel-title">{{ script.label }}</h2>
+                </AppTooltip>
                 <p
                     class="script-save-status"
                     :class="{ 'is-warning': conflict || error }"

@@ -7,6 +7,7 @@ import { describeError, translateError } from '../../format/apiErrors';
 import { versionLabel, type ScriptSnapshot, type ScriptVersion } from '../../models/Script.model';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
+import ScriptItemActions from './ScriptItemActions.vue';
 
 const open = defineModel<boolean>({ required: true });
 const props = defineProps<{
@@ -91,6 +92,20 @@ function dateLabel(value: string) {
     return Number.isNaN(date.getTime()) ? '—' : formatter.format(date);
 }
 
+async function renameVersion(id: number, label: string) {
+    const updated = await props.api.renameVersion(props.scriptId, id, label);
+    versions.value = versions.value.map((version) =>
+        version.id === id ? { ...version, label: updated.label } : version,
+    );
+    if (preview.value?.id === id) preview.value = { ...preview.value, label: updated.label };
+}
+
+async function deleteVersion(id: number) {
+    await props.api.deleteVersion(props.scriptId, id);
+    versions.value = versions.value.filter((version) => version.id !== id);
+    if (preview.value?.id === id) clearPreview();
+}
+
 watch(
     [open, () => props.refresh],
     ([visible]) => {
@@ -152,9 +167,9 @@ onScopeDispose(() => {
                 Здесь появятся сохранённые версии сценария.
             </p>
             <ul v-else class="version-list">
-                <li v-for="version in versions" :key="version.id">
+                <li v-for="version in versions" :key="version.id" class="script-item-row">
                     <BaseButton
-                        variant="secondary"
+                        variant="ghost"
                         block
                         class="version-row"
                         @click="showVersion(version.id)"
@@ -163,6 +178,12 @@ onScopeDispose(() => {
                         <strong>{{ versionLabel(version.label) }}</strong>
                         <small>{{ dateLabel(version.createdAt) }}</small>
                     </BaseButton>
+                    <ScriptItemActions
+                        kind="version"
+                        :label="versionLabel(version.label)"
+                        :rename="(label) => renameVersion(version.id, label)"
+                        :remove="() => deleteVersion(version.id)"
+                    />
                 </li>
             </ul>
         </template>

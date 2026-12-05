@@ -655,3 +655,88 @@ it('blocks stale script writes and restores a version with a backup of the curre
     const savedBackup = await request(`${variant}/versions/${backup.id}`, owner);
     expect(await savedBackup.json()).toMatchObject({ body: current.draftText });
 });
+
+it('manages script and version labels independently of drafts and keeps materials after deleting a script', async () => {
+    const owner = await register('ScriptManager');
+    const stranger = await register('ScriptStranger');
+    const idea = `/ideas/${await createIdea(owner, 'Moon')}`;
+    const scripts = `${idea}/scripts`;
+    const { id } = await (
+        await request(scripts, owner, 'POST', { label: 'Main', draftText: 'Original draft' })
+    ).json();
+    const variant = `${scripts}/${id}`;
+    const history = `${variant}/versions`;
+    const saveVersion = async (label: string) => {
+        const result = await request(history, owner, 'POST', { label, revision: 0 });
+        expect(result.status).toBe(201);
+        return (await result.json()).id;
+    };
+    const version = `${history}/${await saveVersion('First')}`;
+    const retainedVersion = await saveVersion('Second');
+    const animation = await request(`${idea}/animations`, owner, 'POST', {
+        label: 'Storyboard',
+        variantId: id,
+    });
+    expect(animation.status).toBe(201);
+    const file = await test.app.request(
+        `/api/v1${idea}/attachments?name=voice.mp3&variantId=${id}`,
+        {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${owner}` },
+            body: new Uint8Array([0xff, 0xfb, 0x90, 0x64, 1, 2, 3, 4]),
+        },
+    );
+    expect(file.status).toBe(201);
+
+    expect((await request(`${variant}/label`, stranger, 'PUT', { label: 'Other' })).status).toBe(
+        404,
+    );
+    expect((await request(`${variant}/label`, owner, 'PUT', { label: '  ' })).status).toBe(422);
+    expect(
+        await (await request(`${variant}/label`, owner, 'PUT', { label: ' New label ' })).json(),
+    ).toEqual({ id, label: 'New label' });
+    expect(
+        await (
+            await request(variant, owner, 'PATCH', { revision: 0, draftText: 'Edited draft' })
+        ).json(),
+    ).toMatchObject({ label: 'New label', draftText: 'Edited draft', revision: 1 });
+
+    const another = await (await request(scripts, owner, 'POST', { label: 'Another' })).json();
+    const wrongVersion = `${scripts}/${another.id}/versions/${retainedVersion}`;
+    expect((await request(wrongVersion, owner, 'PATCH', { label: 'Wrong' })).status).toBe(404);
+    expect((await request(wrongVersion, owner, 'DELETE')).status).toBe(404);
+    expect(
+        (await request(version, owner, 'PATCH', { label: 'Renamed snapshot', body: 'Edited' }))
+            .status,
+    ).toBe(422);
+    expect((await request(version, owner, 'PATCH', { label: 'Renamed snapshot' })).status).toBe(
+        200,
+    );
+    expect(await (await request(version, owner)).json()).toMatchObject({
+        label: 'Renamed snapshot',
+        body: 'Original draft',
+        sourceRevision: 0,
+    });
+    expect((await request(version, owner, 'DELETE')).status).toBe(204);
+    expect((await request(version, owner)).status).toBe(404);
+    expect(await (await request(variant, owner)).json()).toMatchObject({
+        draftText: 'Edited draft',
+        revision: 1,
+    });
+
+    expect((await request(variant, stranger, 'DELETE')).status).toBe(404);
+    expect((await request(variant, owner, 'DELETE')).status).toBe(204);
+    expect((await request(variant, owner)).status).toBe(404);
+    expect(await (await request(scripts, owner)).json()).toMatchObject({
+        data: [{ id: another.id }],
+    });
+    expect(
+        await test.container.db.all(sql`select id from script_versions where variant_id = ${id}`),
+    ).toEqual([]);
+    expect(await (await request(`${idea}/attachments`, owner)).json()).toMatchObject({
+        data: [{ variantId: null, name: 'voice.mp3' }],
+    });
+    expect(await (await request(`${idea}/animations`, owner)).json()).toMatchObject({
+        data: [{ variantId: null, label: 'Storyboard' }],
+    });
+});

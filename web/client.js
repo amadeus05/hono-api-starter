@@ -706,6 +706,23 @@ export function demoClient() {
             check(item, revision);
             return { ...Object.assign(item, changes, { revision: revision + 1 }) };
         },
+        async renameScript(id, sid, label) {
+            const item = script(id, sid);
+            item.label = label;
+            return { id: sid, label };
+        },
+        async deleteScript(id, sid) {
+            const item = script(id, sid);
+            scripts.splice(scripts.indexOf(item), 1);
+            for (let index = versions.length - 1; index >= 0; index--) {
+                if (versions[index].variantId === sid) versions.splice(index, 1);
+            }
+            for (const attachment of attachments) {
+                if (attachment.variantId === sid) attachment.variantId = null;
+            }
+            scriptAssignments.delete(sid);
+            scriptFields.delete(sid);
+        },
         async versions(id, sid) {
             script(id, sid);
             return {
@@ -717,6 +734,15 @@ export function demoClient() {
         async version(id, sid, vid) {
             script(id, sid);
             return { ...version(sid, vid) };
+        },
+        async renameVersion(id, sid, vid, label) {
+            script(id, sid);
+            version(sid, vid).label = label;
+            return { id: vid, label };
+        },
+        async deleteVersion(id, sid, vid) {
+            script(id, sid);
+            versions.splice(versions.indexOf(version(sid, vid)), 1);
         },
         async snapshot(id, sid, { revision, label }) {
             const item = script(id, sid);

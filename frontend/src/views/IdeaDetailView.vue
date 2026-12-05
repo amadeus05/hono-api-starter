@@ -30,9 +30,11 @@ import {
 import type { Script } from '../models/Script.model';
 import { ideaId, libraryLocation } from '../router/ideaLocation';
 import BaseButton from '../components/ui/BaseButton.vue';
+import AppTooltip from '../components/ui/AppTooltip.vue';
 import EmptyState from '../components/ui/EmptyState.vue';
 import IdeaEditDialog from '../components/ideas/IdeaEditDialog.vue';
 import ScriptEditor from '../components/ideas/ScriptEditor.vue';
+import ScriptItemActions from '../components/ideas/ScriptItemActions.vue';
 import ScriptLabelDialog from '../components/ideas/ScriptLabelDialog.vue';
 import IdeaMaterials from '../components/materials/IdeaMaterials.vue';
 import IdeaAnimations from '../components/animations/IdeaAnimations.vue';
@@ -74,30 +76,28 @@ const loading = ref(true);
 const loadingScript = ref(false);
 const error = ref('');
 const scriptError = ref('');
-const selectedId = computed(() => {
-    const match = variants.value.find((variant) => variant.id === ideaId(route.query.script));
-    return (match || variants.value[0])?.id;
-});
+const selectedId = computed(() => resolveScriptId(route.query.script));
 const history = computed({
     get: () => !showMaterials.value && !editOpen.value && route.query.versions === '1',
     set: (open: boolean) => {
         void router.replace({ query: { ...route.query, versions: open ? '1' : undefined } });
     },
 });
-const recoveryKey = computed(() =>
-    !demo.value && profile.value && activeScript.value
-        ? [
-              'what-if-vue:draft',
-              profile.value.id,
-              activeScript.value.ideaId,
-              activeScript.value.id,
-          ].join(':')
-        : undefined,
-);
+function draftKey(script: Script | undefined) {
+    return !demo.value && profile.value && script
+        ? ['what-if-vue:draft', profile.value.id, script.ideaId, script.id].join(':')
+        : undefined;
+}
+const recoveryKey = computed(() => draftKey(activeScript.value));
 
 let ideaRequest: AbortController | undefined;
 let scriptRequest: AbortController | undefined;
 let deleted = false;
+
+function resolveScriptId(query: typeof route.query.script) {
+    return (variants.value.find((variant) => variant.id === ideaId(query)) || variants.value[0])
+        ?.id;
+}
 
 async function loadIdea() {
     ideaRequest?.abort();
@@ -223,6 +223,44 @@ async function createVariant(label: string, copy: boolean) {
     toast.success('Вариант создан', created.label);
 }
 
+async function renameVariant(script: Script, label: string) {
+    const client = api.value;
+    const updated = await client.rename(script.id, label);
+    if (client !== api.value) return;
+    variants.value = variants.value.map((item) =>
+        item.id === updated.id ? { ...item, label: updated.label } : item,
+    );
+    if (activeScript.value?.id === updated.id) {
+        activeScript.value = { ...activeScript.value, label: updated.label };
+    } else if (selectedId.value === updated.id && loadingScript.value) {
+        void loadScript();
+    }
+    toast.success('Сценарий переименован', updated.label);
+}
+
+async function deleteVariant(script: Script) {
+    const client = api.value;
+    const key = draftKey(script);
+    await client.delete(script.id);
+    if (client !== api.value) return;
+
+    const wasSelected = selectedId.value === script.id;
+    variants.value = variants.value.filter((item) => item.id !== script.id);
+    if (wasSelected) {
+        await router.replace({
+            query: { ...route.query, script: undefined, versions: undefined },
+        });
+    }
+    if (key) {
+        try {
+            sessionStorage.removeItem(key);
+        } catch {
+            // Storage can be unavailable in the browser.
+        }
+    }
+    toast.success('Сценарий удалён', script.label);
+}
+
 function updateIdea(changes: IdeaUpdate) {
     const target = idea.value;
     if (!target) return Promise.reject(new Error('Идея недоступна.'));
@@ -301,7 +339,7 @@ onBeforeRouteUpdate((to, from) => {
     if (
         to.params.id !== from.params.id ||
         to.query.demo !== from.query.demo ||
-        to.query.script !== from.query.script
+        resolveScriptId(to.query.script) !== resolveScriptId(from.query.script)
     )
         return canLeave();
     if (to.query.view !== from.query.view || to.query.section !== from.query.section)
@@ -459,17 +497,25 @@ onScopeDispose(() => {
                             <template #leading><Plus /></template>
                         </BaseButton>
                     </header>
-                    <BaseButton
-                        v-for="script in variants"
-                        :key="script.id"
-                        variant="ghost"
-                        block
-                        class="script-variant"
-                        :aria-pressed="selectedId === script.id"
-                        @click="selectScript(script.id)"
-                    >
-                        <template #leading><Pencil /></template>{{ script.label }}
-                    </BaseButton>
+                    <div v-for="script in variants" :key="script.id" class="script-item-row">
+                        <AppTooltip :text="script.label">
+                            <BaseButton
+                                variant="ghost"
+                                block
+                                class="script-variant"
+                                :aria-pressed="selectedId === script.id"
+                                @click="selectScript(script.id)"
+                            >
+                                <template #leading><Pencil /></template>{{ script.label }}
+                            </BaseButton>
+                        </AppTooltip>
+                        <ScriptItemActions
+                            kind="script"
+                            :label="script.label"
+                            :rename="(label) => renameVariant(script, label)"
+                            :remove="() => deleteVariant(script)"
+                        />
+                    </div>
                     <BaseButton
                         variant="dashed"
                         block

@@ -74,6 +74,7 @@ export const UpdateScriptSchema = RevisionSchema.extend({
 });
 
 export const SaveVersionSchema = RevisionSchema.extend({ label });
+export const ScriptLabelSchema = z.object({ label }).strict();
 
 const id = z.coerce.number().int().positive().safe();
 export const ScriptParamsSchema = z.object({ variantId: id });

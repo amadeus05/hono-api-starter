@@ -125,13 +125,66 @@ html:has(.idea-detail-page) {
     padding-left: 5px;
 }
 .script-variant {
+    min-width: 0;
     justify-content: flex-start;
     padding-inline: 8px;
     text-align: start;
 }
+.script-item-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    padding-inline-end: 4px;
+    border-radius: var(--control-radius);
+}
+.script-item-row:has(.script-variant[aria-pressed='true']),
+.script-item-row:has(> .button:hover, > .button[data-state='open']) {
+    background: var(--accent-soft);
+}
+.script-item-row > .button--ghost:hover {
+    background: transparent;
+}
+.version-list .script-item-row {
+    border: 1px solid var(--line);
+}
+.version-list .version-row .button-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+.script-item-row > .script-variant .button-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.script-item-menu {
+    z-index: calc(var(--z-overlay) + var(--dialog-depth) * 2 + 1);
+    min-width: 150px;
+    padding: 4px;
+    border: 1px solid var(--line);
+    border-radius: var(--control-radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+.script-item-action {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border-radius: 6px;
+    color: var(--ink);
+    font-size: 13px;
+    cursor: pointer;
+    outline: none;
+}
+.script-item-action[data-highlighted] {
+    background: var(--accent-soft);
+}
+.script-item-action--danger {
+    color: var(--danger);
+}
 .script-variant[aria-pressed='true'] {
     color: var(--accent-hover);
-    background: var(--accent-soft);
 }
 .button.script-add {
     margin-top: 7px;
@@ -157,9 +210,19 @@ html:has(.idea-detail-page) {
     padding: 16px 18px;
     border-bottom: 1px solid var(--line);
 }
+.script-editor-heading {
+    flex: 1 1 140px;
+    min-width: 0;
+}
+.script-editor-heading > .panel-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .script-editor-actions {
     display: flex;
     flex-wrap: wrap;
+    max-width: 100%;
     gap: 6px;
 }
 .script-save-status {

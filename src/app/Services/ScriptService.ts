@@ -1,4 +1,4 @@
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
@@ -61,6 +61,24 @@ export class ScriptService {
         return this.updateAtRevision(this.container.db, ideaId, variantId, revision, changes);
     }
 
+    async rename(ideaId: number, variantId: number, label: string) {
+        const [updated] = await this.container.db
+            .update(scriptVariants)
+            .set({ label, updatedAt: new Date() })
+            .where(this.variantScope(ideaId, variantId))
+            .returning({ id: scriptVariants.id, label: scriptVariants.label });
+        if (!updated) throw AppException.resourceNotFound();
+        return updated;
+    }
+
+    async delete(ideaId: number, variantId: number) {
+        const [removed] = await this.container.db
+            .delete(scriptVariants)
+            .where(this.variantScope(ideaId, variantId))
+            .returning({ id: scriptVariants.id });
+        if (!removed) throw AppException.resourceNotFound();
+    }
+
     async listVersions(ideaId: number, variantId: number) {
         const db = this.container.db;
         await this.findVariant(db, ideaId, variantId);
@@ -81,6 +99,24 @@ export class ScriptService {
         const db = this.container.db;
         await this.findVariant(db, ideaId, variantId);
         return this.findVersion(db, variantId, versionId);
+    }
+
+    async renameVersion(ideaId: number, variantId: number, versionId: number, label: string) {
+        const [updated] = await this.container.db
+            .update(scriptVersions)
+            .set({ label })
+            .where(this.versionScope(ideaId, variantId, versionId))
+            .returning({ id: scriptVersions.id, label: scriptVersions.label });
+        if (!updated) throw AppException.resourceNotFound();
+        return updated;
+    }
+
+    async deleteVersion(ideaId: number, variantId: number, versionId: number) {
+        const [removed] = await this.container.db
+            .delete(scriptVersions)
+            .where(this.versionScope(ideaId, variantId, versionId))
+            .returning({ id: scriptVersions.id });
+        if (!removed) throw AppException.resourceNotFound();
     }
 
     async saveVersion(ideaId: number, variantId: number, { label, revision }: SaveVersionDto) {
@@ -105,6 +141,14 @@ export class ScriptService {
 
     private variantScope(ideaId: number, variantId: number) {
         return and(eq(scriptVariants.id, variantId), eq(scriptVariants.ideaId, ideaId));
+    }
+
+    private versionScope(ideaId: number, variantId: number, versionId: number) {
+        const scripts = this.container.db
+            .select({ id: scriptVariants.id })
+            .from(scriptVariants)
+            .where(this.variantScope(ideaId, variantId));
+        return and(eq(scriptVersions.id, versionId), inArray(scriptVersions.variantId, scripts));
     }
 
     private async findVariant(db: AnySqliteDatabase, ideaId: number, variantId: number) {

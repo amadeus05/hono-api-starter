@@ -153,6 +153,20 @@ export class IdeaController extends BaseCrudController<IdeaService> {
         return c.json(await service.update(ideaId, variantId, this.validated<UpdateScriptDto>(c)));
     };
 
+    renameScript = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        const { label } = this.validated<{ label: string }>(c);
+        return c.json(await service.rename(ideaId, variantId, label));
+    };
+
+    deleteScript = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId } = this.validated<ScriptParams>(c, 'param');
+        await service.delete(ideaId, variantId);
+        return c.body(null, 204);
+    };
+
     listVersions = async (c: Context<AppEnv>) => {
         const { ideaId, service } = await this.scripts(c, 'show');
         const { variantId } = this.validated<ScriptParams>(c, 'param');
@@ -172,6 +186,20 @@ export class IdeaController extends BaseCrudController<IdeaService> {
             await service.saveVersion(ideaId, variantId, this.validated<SaveVersionDto>(c)),
             201,
         );
+    };
+
+    renameVersion = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId, versionId } = this.validated<VersionParams>(c, 'param');
+        const { label } = this.validated<{ label: string }>(c);
+        return c.json(await service.renameVersion(ideaId, variantId, versionId, label));
+    };
+
+    deleteVersion = async (c: Context<AppEnv>) => {
+        const { ideaId, service } = await this.scripts(c, 'update');
+        const { variantId, versionId } = this.validated<VersionParams>(c, 'param');
+        await service.deleteVersion(ideaId, variantId, versionId);
+        return c.body(null, 204);
     };
 
     restoreVersion = async (c: Context<AppEnv>) => {

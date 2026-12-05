@@ -17,6 +17,7 @@ import {
     IdeaTagsSchema,
     RevisionSchema,
     SaveVersionSchema,
+    ScriptLabelSchema,
     ScriptParamsSchema,
     UpdateIdeaSchema,
     UpdateScriptSchema,
@@ -122,9 +123,25 @@ export function createIdeaRoutes() {
         validate(UpdateScriptSchema),
         ideas.updateScript,
     );
+    routes.put(
+        `${variant}/label`,
+        variantParams,
+        smallBody,
+        validate(ScriptLabelSchema),
+        ideas.renameScript,
+    );
+    routes.delete(variant, variantParams, ideas.deleteScript);
     routes.get(versions, variantParams, ideas.listVersions);
     routes.post(versions, variantParams, smallBody, validate(SaveVersionSchema), ideas.saveVersion);
     routes.get(`${versions}/:versionId`, versionParams, ideas.showVersion);
+    routes.patch(
+        `${versions}/:versionId`,
+        versionParams,
+        smallBody,
+        validate(ScriptLabelSchema),
+        ideas.renameVersion,
+    );
+    routes.delete(`${versions}/:versionId`, versionParams, ideas.deleteVersion);
     routes.post(
         `${versions}/:versionId/restore`,
         versionParams,

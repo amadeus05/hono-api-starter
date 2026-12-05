@@ -16,6 +16,7 @@ import FieldsDrawer from '../metadata/FieldsDrawer.vue';
 import TagsDrawer from '../metadata/TagsDrawer.vue';
 import AppDialog from '../ui/AppDialog.vue';
 import BaseButton from '../ui/BaseButton.vue';
+import AppTooltip from '../ui/AppTooltip.vue';
 import ConfirmDialog from '../ui/ConfirmDialog.vue';
 import AttachmentEditDialog from './AttachmentEditDialog.vue';
 
@@ -148,7 +149,9 @@ async function refreshFile() {
                 <Film v-else :size="21" />
             </span>
             <div class="material-copy">
-                <h3 :title="item.name">{{ item.name }}</h3>
+                <AppTooltip :text="item.name"
+                    ><h3>{{ item.name }}</h3></AppTooltip
+                >
                 <div class="material-meta">
                     <span>{{ attachmentFormat(item.mimeType) }}</span>
                     <span>{{ fileSize(item.size) }}</span>

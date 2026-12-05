@@ -35,6 +35,8 @@ export function createApiRoutes(config: Config) {
     api.get('/animation-files/:id', new AnimationController().file);
 
     api.use('/auth/*', bodyLimit({ maxSize: 16 * 1024 }));
+    api.post('/auth/session', auth.refresh);
+    api.delete('/auth/session', auth.logout);
     if (config.AUTH_PROVIDERS.includes('password')) {
         api.post('/auth/register', validate(RegisterSchema, 'json'), auth.register);
         api.post('/auth/login', validate(LoginSchema, 'json'), auth.login);

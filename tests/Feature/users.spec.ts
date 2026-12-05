@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { readdir } from 'node:fs/promises';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RoleService } from '../../src/infrastructure/authorization/RoleService';
 import { MediaService } from '../../src/app/Services/MediaService';
 import { MediaLoader } from '../../src/app/Loaders/MediaLoader';
@@ -44,6 +44,63 @@ function upload(token: string, mimeType = 'image/png') {
 }
 
 describe('User API', () => {
+    it('restores Studio access after the bearer expires and clears the persistent cookie on logout', async () => {
+        test = await testApp();
+        const now = Date.now();
+        const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
+        const url = 'https://studio.example.test/api/v1';
+        const studioHeaders = { 'X-Studio-Session': '1' };
+
+        try {
+            const registered = await test.app.request(`${url}/auth/register`, {
+                method: 'POST',
+                headers: { ...studioHeaders, 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    name: 'Studio',
+                    email: 'studio@example.test',
+                    password: 'test-password-only',
+                }),
+            });
+            expect(registered.status).toBe(201);
+            const { token } = await registered.json();
+            const cookie = registered.headers.get('Set-Cookie')!;
+            expect(cookie).toContain('Max-Age=2592000');
+            expect(cookie).toContain('Path=/api/v1/auth/session');
+            expect(cookie).toContain('HttpOnly');
+            expect(cookie).toContain('Secure');
+            expect(cookie).toContain('SameSite=Strict');
+            const cookiePair = cookie.split(';', 1)[0];
+            const headers = { ...studioHeaders, Cookie: cookiePair };
+            const session = (headers: HeadersInit, method = 'POST') =>
+                test.app.request(`${url}/auth/session`, { method, headers });
+
+            expect(
+                (await request('/users/me', 'GET', undefined, cookiePair.split('=')[1])).status,
+            ).toBe(401);
+            expect(await (await session({ Cookie: cookiePair })).json()).toEqual({ token: null });
+            expect(await (await session({ ...headers, 'X-Studio-Account': '999' })).json()).toEqual(
+                { token: null },
+            );
+            clock.mockReturnValue(now + 61 * 60_000);
+            expect((await request('/users/me', 'GET', undefined, token)).status).toBe(401);
+            const renewed = await session(headers);
+            expect(renewed.headers.get('Cache-Control')).toBe('no-store');
+            const refreshed = await renewed.json();
+            expect((await request('/users/me', 'GET', undefined, refreshed.token)).status).toBe(
+                200,
+            );
+            expect((await session(headers, 'DELETE')).headers.get('Set-Cookie')).toContain(
+                'Max-Age=0',
+            );
+            expect(await (await session(studioHeaders)).json()).toEqual({ token: null });
+
+            clock.mockReturnValue(now + 31 * 24 * 60 * 60_000);
+            expect(await (await session(headers)).json()).toEqual({ token: null });
+        } finally {
+            clock.mockRestore();
+        }
+    });
+
     it('saves and reloads collection order and rolls back on an unavailable file', async () => {
         test = await testApp();
         const owner = await register('Owner', 'owner@example.test');

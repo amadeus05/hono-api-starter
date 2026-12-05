@@ -81,12 +81,20 @@ export function asApiError(failure: unknown) {
 interface ClientOptions {
     baseUrl: string;
     getToken?: () => string | null;
+    getSessionVersion?: () => number;
+    renewToken?: (token: string) => Promise<string | null>;
     onUnauthorized?: (token: string) => void;
 }
 
 type JsonOptions = Omit<RequestInit, 'body'> & { json?: unknown };
 
-export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOptions) {
+export function createHttpClient({
+    baseUrl,
+    getToken,
+    getSessionVersion,
+    renewToken,
+    onUnauthorized,
+}: ClientOptions) {
     const root = new URL(baseUrl.replace(/\/+$/, '') + '/', window.location.origin);
 
     function resolve(path: string) {
@@ -97,35 +105,67 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
         return target;
     }
 
-    function handleUnauthorized(status: number, token?: string | null) {
-        if (status === 401 && token && getToken?.() === token) onUnauthorized?.(token);
+    async function withAuth<T>(
+        send: (token?: string | null) => Promise<T>,
+        signal?: AbortSignal | null,
+    ) {
+        const token = getToken?.();
+        const version = getSessionVersion?.();
+        try {
+            return await send(token);
+        } catch (failure) {
+            const error = asApiError(failure);
+            if (
+                !token ||
+                error?.status !== 401 ||
+                signal?.aborted ||
+                getSessionVersion?.() !== version
+            ) {
+                throw error ?? failure;
+            }
+
+            const renewed = await renewToken?.(token);
+            signal?.throwIfAborted();
+            if (getSessionVersion?.() !== version) throw error;
+            if (renewed) {
+                try {
+                    return await send(renewed);
+                } catch (retryFailure) {
+                    const retryError = asApiError(retryFailure);
+                    if (
+                        retryError?.status === 401 &&
+                        getToken?.() === renewed &&
+                        getSessionVersion?.() === version
+                    ) {
+                        onUnauthorized?.(renewed);
+                    }
+                    throw retryError ?? retryFailure;
+                }
+            }
+            if (getToken?.() === token) onUnauthorized?.(token);
+            throw error;
+        }
     }
 
-    async function request(path: string, { json, ...init }: JsonOptions = {}) {
+    function request(path: string, { json, ...init }: JsonOptions = {}) {
         const target = resolve(path);
+        const body = json === undefined ? undefined : JSON.stringify(json);
+        return withAuth(async (token) => {
+            const headers = new Headers(init.headers);
+            headers.set('Accept', 'application/json');
+            if (body !== undefined) headers.set('Content-Type', 'application/json');
+            if (token) headers.set('Authorization', 'Bearer ' + token);
 
-        const token = getToken?.();
-        const headers = new Headers(init.headers);
-        headers.set('Accept', 'application/json');
-        if (json !== undefined) headers.set('Content-Type', 'application/json');
-        if (token) headers.set('Authorization', 'Bearer ' + token);
-
-        let response: Response;
-        try {
-            response = await fetch(target, {
-                ...init,
-                headers,
-                body: json === undefined ? undefined : JSON.stringify(json),
-            });
-        } catch (error) {
-            if (init.signal?.aborted) throw error;
-            throw new ApiError(0);
-        }
-
-        if (response.ok) return response;
-        handleUnauthorized(response.status, token);
-
-        throw new ApiError(response.status, await response.json().catch(() => null));
+            let response: Response;
+            try {
+                response = await fetch(target, { ...init, headers, body });
+            } catch (error) {
+                if (init.signal?.aborted) throw error;
+                throw new ApiError(0);
+            }
+            if (response.ok) return response;
+            throw new ApiError(response.status, await response.json().catch(() => null));
+        }, init.signal);
     }
 
     return {
@@ -143,17 +183,10 @@ export function createHttpClient({ baseUrl, getToken, onUnauthorized }: ClientOp
             signal: AbortSignal,
         ): Promise<T> {
             const target = resolve(path);
-            const token = getToken?.();
-            try {
-                return await uploadFile(target.href, token, file, onProgress, signal);
-            } catch (failure) {
-                const error = asApiError(failure);
-                if (error) {
-                    handleUnauthorized(error.status, token);
-                    throw error;
-                }
-                throw failure;
-            }
+            return withAuth<T>(
+                (token) => uploadFile(target.href, token, file, onProgress, signal),
+                signal,
+            );
         },
     };
 }

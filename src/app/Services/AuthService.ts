@@ -3,7 +3,6 @@ import type { Container } from '../../core/container';
 import { AppException } from '../../core/AppException';
 import { users } from '../../database/schema/users';
 import { hashPassword, verifyPassword } from '../../infrastructure/auth/password';
-import { issueToken } from '../../infrastructure/auth/jwt';
 import { validateTelegramInitData } from '../../infrastructure/auth/telegram';
 import type { LoginDto, RegisterDto } from '../Http/Requests/AuthRequests';
 
@@ -22,7 +21,7 @@ export class AuthService {
                 code: 'EMAIL_ALREADY_REGISTERED',
             });
         }
-        return this.session(user.id);
+        return user.id;
     }
 
     async login(dto: LoginDto) {
@@ -33,7 +32,7 @@ export class AuthService {
             .limit(1);
         if (!(await verifyPassword(dto.password, user?.passwordHash)))
             throw this.invalidCredentials();
-        return this.session(user.id);
+        return user.id;
     }
 
     async loginWithTelegram(initData: string) {
@@ -58,7 +57,7 @@ export class AuthService {
             .from(users)
             .where(eq(users.telegramId, telegramId))
             .limit(1);
-        if (existing) return this.session(existing.id);
+        if (existing) return existing.id;
 
         const [created] = await this.container.db
             .insert(users)
@@ -68,14 +67,16 @@ export class AuthService {
             })
             .onConflictDoUpdate({ target: users.telegramId, set: { telegramId } })
             .returning({ id: users.id });
-        return this.session(created.id);
+        return created.id;
     }
 
-    private async session(id: number) {
-        return {
-            token: await issueToken(id, this.container.config.JWT_SECRET),
-            tokenType: 'Bearer' as const,
-        };
+    async hasAccount(id: number) {
+        const [account] = await this.container.db
+            .select({ id: users.id })
+            .from(users)
+            .where(eq(users.id, id))
+            .limit(1);
+        return Boolean(account);
     }
 
     private invalidCredentials() {

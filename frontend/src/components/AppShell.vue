@@ -23,6 +23,7 @@ import {
 import { Routes } from '../router/routes';
 import { stageOptions } from '../models/Idea.model';
 import { useSession } from '../composables/useSession';
+import { toast } from '../composables/useToast';
 import { useColorTheme } from '../composables/useColorTheme';
 import AuthDialog from './ideas/AuthDialog.vue';
 import BaseButton from './ui/BaseButton.vue';
@@ -55,6 +56,7 @@ const initials = computed(() =>
         .toUpperCase(),
 );
 const sidebarOpen = ref(false);
+const loggingOut = ref(false);
 const collapsed = ref(localStorage.getItem('what-if-sidebar') === 'collapsed');
 const expanding = ref(false);
 let expandTimer: ReturnType<typeof setTimeout> | undefined;
@@ -70,8 +72,16 @@ function toggleSidebar() {
 }
 
 async function logout() {
-    await router.push({ name: Routes.dashboard });
-    if (route.name === Routes.dashboard) signOut();
+    if (loggingOut.value) return;
+    loggingOut.value = true;
+    try {
+        await router.push({ name: Routes.dashboard });
+        if (route.name === Routes.dashboard) await signOut();
+    } catch {
+        toast.error('Не удалось выйти. Попробуй ещё раз.');
+    } finally {
+        loggingOut.value = false;
+    }
 }
 
 function signedIn() {
@@ -254,6 +264,7 @@ function signedIn() {
                             icon-only
                             aria-label="Выйти"
                             @click="logout"
+                            :loading="loggingOut"
                         >
                             <template #leading><LogOut /></template>
                         </BaseButton>

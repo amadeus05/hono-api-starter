@@ -1,6 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { Download, Film, Headphones, Layers, Pencil, Tag as TagIcon, Trash2 } from '@lucide/vue';
+import {
+    Download,
+    Film,
+    Headphones,
+    Image,
+    Layers,
+    Lightbulb,
+    Maximize,
+    Pencil,
+    Play,
+    Tag as TagIcon,
+    Trash2,
+} from '@lucide/vue';
 import type { AttachmentsApi } from '../../api/attachmentsApi';
 import type { MetadataApi } from '../../api/metadataApi';
 import { toast } from '../../composables/useToast';
@@ -101,51 +113,9 @@ async function refreshFile() {
 <template>
     <article class="material-card">
         <header class="material-card-head">
-            <AppDialog
-                v-if="kind === 'image' || kind === 'video'"
-                v-model="previewOpen"
-                :title="item.name"
-                :description="kind === 'image' ? 'Изображение' : 'Видео'"
-                size="wide"
-            >
-                <template #trigger v-if="kind === 'image'">
-                    <BaseButton
-                        variant="secondary"
-                        icon-only
-                        class="material-thumbnail"
-                        :aria-label="'Открыть изображение ' + item.name"
-                    >
-                        <template #leading><img :src="item.url" alt="" loading="lazy" /></template>
-                    </BaseButton>
-                </template>
-                <div class="material-preview">
-                    <template v-if="!mediaError">
-                        <img
-                            v-if="kind === 'image'"
-                            :src="item.url"
-                            :alt="item.name"
-                            @error="mediaError = true"
-                        />
-                        <video
-                            v-else
-                            :src="item.url"
-                            controls
-                            playsinline
-                            preload="metadata"
-                            :aria-label="item.name"
-                            @error="mediaError = true"
-                        />
-                    </template>
-                    <div v-else class="material-media-error">
-                        <p class="muted-text" role="status">Не удалось открыть файл.</p>
-                        <BaseButton variant="secondary" :loading="refreshing" @click="refreshFile"
-                            >Обновить ссылку</BaseButton
-                        >
-                    </div>
-                </div>
-            </AppDialog>
-            <span v-if="kind !== 'image'" class="idea-glyph material-symbol" aria-hidden="true">
-                <Headphones v-if="kind === 'audio'" :size="21" />
+            <span class="idea-glyph material-symbol" aria-hidden="true">
+                <Image v-if="kind === 'image'" :size="19" />
+                <Headphones v-else-if="kind === 'audio'" :size="21" />
                 <Film v-else :size="21" />
             </span>
             <div class="material-copy">
@@ -155,7 +125,6 @@ async function refreshFile() {
                 <div class="material-meta">
                     <span>{{ attachmentFormat(item.mimeType) }}</span>
                     <span>{{ fileSize(item.size) }}</span>
-                    <span class="material-scope">{{ scope }}</span>
                 </div>
             </div>
             <div class="material-actions">
@@ -202,35 +171,60 @@ async function refreshFile() {
                 </BaseButton>
             </div>
         </header>
-        <p v-if="item.note" class="material-note">{{ item.note }}</p>
-        <template v-if="kind === 'audio'">
-            <audio
-                v-if="!mediaError"
-                ref="audio"
-                class="material-audio"
-                :src="item.url"
-                controls
-                preload="none"
-                :aria-label="'Озвучка ' + item.name"
-                @error="mediaError = true"
-            />
+        <div class="material-stage">
+            <template v-if="kind === 'image' && !mediaError">
+                <img
+                    class="material-stage-image"
+                    :src="item.url"
+                    alt=""
+                    loading="lazy"
+                    @error="mediaError = true"
+                />
+                <BaseButton
+                    class="material-open"
+                    variant="secondary"
+                    size="sm"
+                    @click="previewOpen = true"
+                >
+                    <template #leading><Maximize /></template>Открыть
+                </BaseButton>
+            </template>
+            <button
+                v-else-if="kind === 'video'"
+                class="material-video-trigger"
+                type="button"
+                @click="previewOpen = true"
+            >
+                <span class="material-play"><Play :size="20" aria-hidden="true" /></span>
+                Смотреть видео
+            </button>
+            <div v-else-if="kind === 'audio' && !mediaError" class="material-audio-stage">
+                <Headphones :size="23" aria-hidden="true" />
+                <audio
+                    ref="audio"
+                    class="material-audio"
+                    :src="item.url"
+                    controls
+                    preload="none"
+                    :aria-label="'Озвучка ' + item.name"
+                    @error="mediaError = true"
+                />
+            </div>
             <div v-else class="material-media-error">
-                <span class="muted-text" role="status">Не удалось воспроизвести озвучку.</span>
+                <span class="muted-text" role="status">Не удалось открыть файл.</span>
                 <BaseButton variant="secondary" size="sm" :loading="refreshing" @click="refreshFile"
                     >Обновить ссылку</BaseButton
                 >
             </div>
-        </template>
-        <BaseButton
-            v-else-if="kind === 'video'"
-            variant="secondary"
-            size="sm"
-            class="material-watch"
-            @click="previewOpen = true"
-        >
-            <template #leading><Film /></template>Смотреть видео
-        </BaseButton>
-        <div class="material-metadata">
+        </div>
+        <p v-if="item.note" class="material-note">{{ item.note }}</p>
+        <footer class="material-metadata">
+            <div class="material-scope">
+                <Lightbulb :size="14" aria-hidden="true" />
+                <AppTooltip :text="scope"
+                    ><span>{{ scope }}</span></AppTooltip
+                >
+            </div>
             <div v-if="item.tags.length" class="idea-tags" aria-label="Теги материала">
                 <span
                     v-for="tag in item.tags"
@@ -271,7 +265,40 @@ async function refreshFile() {
                     </template>
                 </FieldsDrawer>
             </div>
-        </div>
+        </footer>
+        <AppDialog
+            v-if="kind === 'image' || kind === 'video'"
+            v-model="previewOpen"
+            :title="item.name"
+            :description="kind === 'image' ? 'Изображение' : 'Видео'"
+            size="wide"
+        >
+            <div class="material-preview">
+                <template v-if="!mediaError">
+                    <img
+                        v-if="kind === 'image'"
+                        :src="item.url"
+                        :alt="item.name"
+                        @error="mediaError = true"
+                    />
+                    <video
+                        v-else
+                        :src="item.url"
+                        controls
+                        playsinline
+                        preload="metadata"
+                        :aria-label="item.name"
+                        @error="mediaError = true"
+                    />
+                </template>
+                <div v-else class="material-media-error">
+                    <p class="muted-text" role="status">Не удалось открыть файл.</p>
+                    <BaseButton variant="secondary" :loading="refreshing" @click="refreshFile"
+                        >Обновить ссылку</BaseButton
+                    >
+                </div>
+            </div>
+        </AppDialog>
         <ConfirmDialog
             v-model="deleteOpen"
             title="Удалить файл?"

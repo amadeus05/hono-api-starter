@@ -66,8 +66,8 @@ function setSearch(value: string) {
 }
 
 watch(
-    [() => props.kind, api, attempt],
-    async ([_kind, catalog], _previous, onCleanup) => {
+    [() => props.kind, attempt],
+    async ([kind], _previous, onCleanup) => {
         const request = new AbortController();
         onCleanup(() => request.abort());
         loading.value = true;
@@ -77,9 +77,9 @@ watch(
         deleteOpen.value = false;
 
         try {
-            const result = await (fields.value
-                ? catalog.listFields(request.signal)
-                : catalog.listTags(request.signal));
+            const result = await (kind === 'fields'
+                ? api.listFields(request.signal)
+                : api.listTags(request.signal));
             if (!request.signal.aborted) entries.value = result.data;
         } catch {
             if (!request.signal.aborted) loadFailed.value = true;
@@ -112,7 +112,6 @@ async function save() {
     if (busy.value) return;
     clearErrors();
     const current = editing.value;
-    const catalog = api;
     const parsed = parseField(field.value);
     const tagName = tag.value.name.trim();
     if (fields.value && Object.keys(parsed.errors).length) {
@@ -129,15 +128,15 @@ async function save() {
         let saved: Entry;
         if (fields.value) {
             if (current && isField(current)) {
-                saved = await catalog.updateField(current.id, parsed.definition);
+                saved = await api.updateField(current.id, parsed.definition);
             } else {
-                saved = await catalog.createField(parsed.definition);
+                saved = await api.createField(parsed.definition);
             }
         } else {
             const data = { name: tagName, color: tag.value.color };
             saved = current
-                ? await catalog.updateTag(current.id, data)
-                : await catalog.createTag(data);
+                ? await api.updateTag(current.id, data)
+                : await api.createTag(data);
         }
         entries.value = [...entries.value.filter(({ id }) => id !== saved.id), saved];
         editorOpen.value = false;

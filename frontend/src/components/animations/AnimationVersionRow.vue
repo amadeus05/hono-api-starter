@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { Check, Download, Play } from '@lucide/vue';
+import { Check, Download, ExternalLink, Play } from '@lucide/vue';
 import type { AnimationVersion } from '../../models/Animation.model';
 import { fileSize } from '../../format/fileSize';
 import AppDialog from '../ui/AppDialog.vue';
@@ -69,6 +69,18 @@ function dateLabel(value: string) {
                     <BaseButton @click="open = false">Готово</BaseButton>
                 </template>
             </AppDialog>
+            <BaseButton
+                variant="ghost"
+                size="sm"
+                icon-only
+                :href="version.url"
+                target="_blank"
+                rel="noopener noreferrer"
+                :aria-label="'Открыть v' + version.number + ' в новой вкладке'"
+                title="Открыть в новой вкладке"
+            >
+                <template #leading><ExternalLink /></template>
+            </BaseButton>
             <BaseButton
                 v-if="!version.current"
                 variant="secondary"

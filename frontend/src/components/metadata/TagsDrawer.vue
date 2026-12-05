@@ -188,7 +188,7 @@ async function apply() {
                     Здесь появятся созданные теги.
                 </p>
                 <ul v-if="tags.length" class="metadata-list">
-                    <li v-for="tag in tags" :key="tag.id" class="metadata-row">
+                    <li v-for="tag in tags" :key="tag.id" class="metadata-row metadata-tag-row">
                         <BaseButton
                             class="metadata-choice"
                             variant="navigation"

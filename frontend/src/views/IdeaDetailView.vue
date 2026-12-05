@@ -385,11 +385,21 @@ onScopeDispose(() => {
                         <Lightbulb :size="22" aria-hidden="true" />
                     </span>
                     <div class="idea-overview-text">
-                        <div class="idea-overview-title">
-                            <h1 class="page-title">{{ idea.workingTitle }}</h1>
+                        <h1 class="page-title">{{ idea.workingTitle }}</h1>
+                        <div class="idea-overview-meta">
                             <span class="idea-stage" :data-stage="idea.status"
                                 ><i aria-hidden="true" />{{ stages[idea.status] }}</span
                             >
+                            <BaseButton
+                                variant="ghost"
+                                size="sm"
+                                icon-only
+                                aria-label="Редактировать"
+                                title="Редактировать идею"
+                                @click="editOpen = true"
+                            >
+                                <template #leading><Pencil /></template>
+                            </BaseButton>
                         </div>
                         <p v-if="idea.premise" class="page-subtitle">{{ idea.premise }}</p>
                         <div
@@ -407,16 +417,6 @@ onScopeDispose(() => {
                             >
                         </div>
                     </div>
-                    <BaseButton
-                        class="idea-overview-edit"
-                        variant="secondary"
-                        size="lg"
-                        aria-label="Редактировать"
-                        title="Редактировать"
-                        @click="editOpen = true"
-                    >
-                        <template #leading><Pencil /></template>Редактировать
-                    </BaseButton>
                 </div>
 
                 <nav class="script-sections" aria-label="Разделы идеи">

@@ -10,43 +10,23 @@ html:has(.idea-detail-page) {
 }
 .idea-overview-main {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
     column-gap: 12px;
 }
 .idea-overview-text {
-    display: contents;
-}
-.idea-overview-main > .detail-glyph,
-.idea-overview-title,
-.idea-overview-edit {
-    grid-row: 1;
-}
-.idea-overview-main > .detail-glyph {
-    grid-column: 1;
-}
-.idea-overview-edit {
-    grid-column: 3;
-}
-.idea-overview-text > * {
-    grid-column: 2;
     min-width: 0;
 }
-.idea-overview-title {
+.idea-overview-meta {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 5px 12px;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
 }
 .detail-glyph {
     width: 44px;
     height: 44px;
-}
-.idea-overview-title .page-title {
-    max-width: 100%;
-}
-.idea-overview-title .idea-stage {
-    flex: none;
 }
 .idea-overview-text .page-subtitle {
     max-width: 90ch;
@@ -387,14 +367,6 @@ html:has(.idea-detail-page) {
     .detail-glyph svg {
         width: 19px;
         height: 19px;
-    }
-    .idea-overview-edit.button {
-        --button-height: var(--control-height-sm);
-        width: var(--button-height);
-        padding: 0;
-    }
-    .idea-overview-edit .button-label {
-        display: none;
     }
     .script-workspace {
         grid-template-columns: minmax(0, 1fr);

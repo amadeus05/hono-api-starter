@@ -31,13 +31,14 @@
     min-height: 100dvh;
 }
 .studio-sidebar {
+    --sidebar-inset: 16px;
     position: sticky;
     top: 0;
     height: 100dvh;
     display: flex;
     flex-direction: column;
     gap: 24px;
-    padding: 27px 16px 16px;
+    padding: 27px var(--sidebar-inset) 16px;
     border-right: 1px solid var(--line);
     background: var(--surface);
 }
@@ -72,6 +73,16 @@
     font-size: 9px;
     font-weight: 800;
     letter-spacing: 0.24em;
+}
+.studio-sidebar-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+.button.studio-sidebar-toggle,
+.studio-sign-in .button-icon {
+    display: none;
 }
 .studio-nav {
     display: grid;
@@ -859,7 +870,7 @@
         grid-template-columns: 192px minmax(0, 1fr);
     }
     .studio-sidebar {
-        padding-inline: 12px;
+        --sidebar-inset: 12px;
     }
     .studio-page {
         padding-inline: 30px;
@@ -886,6 +897,104 @@
     .studio-sidebar .account-name strong {
         white-space: normal;
         overflow-wrap: anywhere;
+    }
+}
+@media (min-width: 721px) {
+    .studio-shell {
+        transition: grid-template-columns 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .studio-sidebar {
+        z-index: 2;
+        transition: padding-inline 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .studio-sidebar-head {
+        position: relative;
+    }
+    .studio-sidebar-head .studio-brand {
+        margin-block: 4px;
+    }
+    .button.studio-sidebar-toggle {
+        --button-height: 20px;
+        position: absolute;
+        inset-block-start: 50%;
+        inset-inline-end: calc(-1 * var(--sidebar-inset) - 11px);
+        translate: 0 -50%;
+        display: inline-flex;
+        border-color: var(--line-strong);
+        border-radius: 50%;
+        background: var(--surface);
+    }
+    .button.studio-sidebar-toggle:hover {
+        background: var(--accent-soft);
+    }
+    .studio-sidebar-toggle .button-icon svg {
+        width: 100%;
+        height: 100%;
+    }
+    .studio-sidebar-toggle .button-icon {
+        width: 12px;
+        height: 12px;
+    }
+    .studio-shell--collapsed {
+        grid-template-columns: 66px minmax(0, 1fr);
+    }
+    .studio-shell--compact .studio-sidebar {
+        --sidebar-inset: 13px;
+        --rail-button: 39px;
+    }
+    .studio-shell--compact :is(.studio-sidebar-head, .studio-preferences, .studio-account) {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .studio-shell--compact .studio-brand {
+        margin-inline: 0;
+    }
+    .studio-shell--compact .studio-brand img {
+        width: var(--rail-button);
+        height: var(--rail-button);
+    }
+    .studio-shell--compact :is(.studio-brand > span, .account-name, .account-avatar) {
+        display: none;
+    }
+    .studio-shell--compact .studio-nav-caption {
+        visibility: hidden;
+        min-width: 0;
+        margin-inline: 0;
+        overflow: hidden;
+    }
+    .studio-shell--compact .studio-nav {
+        margin-inline-end: -8px;
+        overflow-x: hidden;
+    }
+    .studio-shell--compact
+        :is(
+            .studio-nav .button,
+            .sidebar-create,
+            .studio-preferences .button,
+            .studio-account .button
+        ) {
+        --button-height: var(--rail-button);
+        width: var(--rail-button);
+        justify-content: center;
+        padding-inline: 0;
+    }
+    .studio-shell--compact
+        :is(.studio-nav, .sidebar-create, .studio-theme-switch, .studio-sign-in)
+        .button-label {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .studio-shell--compact .studio-sign-in .button-icon {
+        display: inline-flex;
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .studio-shell,
+    .studio-sidebar {
+        transition: none;
     }
 }
 @media (max-width: 720px) {

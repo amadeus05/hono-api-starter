@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onScopeDispose, ref } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 import {
     ChartNoAxesColumnIncreasing,
     Check,
+    ChevronLeft,
+    ChevronRight,
     Clapperboard,
     Inbox,
     Layers3,
     Lightbulb,
+    LogIn,
     LogOut,
     Moon,
     PanelsTopLeft,
@@ -52,6 +55,19 @@ const initials = computed(() =>
         .toUpperCase(),
 );
 const sidebarOpen = ref(false);
+const collapsed = ref(localStorage.getItem('what-if-sidebar') === 'collapsed');
+const expanding = ref(false);
+let expandTimer: ReturnType<typeof setTimeout> | undefined;
+onScopeDispose(() => clearTimeout(expandTimer));
+const sidebarLabel = computed(() => (collapsed.value ? 'Развернуть меню' : 'Свернуть меню'));
+
+function toggleSidebar() {
+    clearTimeout(expandTimer);
+    expanding.value = collapsed.value && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    collapsed.value = !collapsed.value;
+    if (expanding.value) expandTimer = setTimeout(() => (expanding.value = false), 260);
+    localStorage.setItem('what-if-sidebar', collapsed.value ? 'collapsed' : 'expanded');
+}
 
 async function logout() {
     await router.push({ name: Routes.dashboard });
@@ -79,22 +95,45 @@ function signedIn() {
 </script>
 
 <template>
-    <div class="studio-shell">
+    <div
+        class="studio-shell"
+        :class="{
+            'studio-shell--collapsed': collapsed,
+            'studio-shell--compact': collapsed || expanding,
+        }"
+    >
         <a class="skip-link" href="#main">К содержимому</a>
         <aside class="studio-sidebar">
-            <RouterLink
-                :to="{ name: Routes.dashboard }"
-                class="studio-brand"
-                aria-label="What If Studio, к аналитике"
-            >
-                <img :src="'/workspace/mark.svg'" alt="" width="42" height="42" />
-                <span
-                    ><strong>what if<span>.</span></strong
-                    ><small>STUDIO</small></span
+            <div class="studio-sidebar-head">
+                <RouterLink
+                    :to="{ name: Routes.dashboard }"
+                    class="studio-brand"
+                    aria-label="What If Studio, к аналитике"
                 >
-            </RouterLink>
+                    <img :src="'/workspace/mark.svg'" alt="" width="42" height="42" />
+                    <span
+                        ><strong>what if<span>.</span></strong
+                        ><small>STUDIO</small></span
+                    >
+                </RouterLink>
+                <BaseButton
+                    variant="ghost"
+                    size="sm"
+                    icon-only
+                    class="studio-sidebar-toggle"
+                    :aria-label="sidebarLabel"
+                    :title="sidebarLabel"
+                    :aria-expanded="!collapsed"
+                    aria-controls="studio-nav"
+                    @click="toggleSidebar"
+                >
+                    <template #leading
+                        ><ChevronRight v-if="collapsed" /><ChevronLeft v-else
+                    /></template>
+                </BaseButton>
+            </div>
 
-            <BaseButton block class="sidebar-create" @click="emit('newIdea')">
+            <BaseButton block class="sidebar-create" title="Новая идея" @click="emit('newIdea')">
                 <template #leading><Plus /></template>Новая идея
             </BaseButton>
 
@@ -224,9 +263,15 @@ function signedIn() {
                             ><Lightbulb :size="16" aria-hidden="true"
                         /></span>
                         <span class="account-name"><strong>Демо-режим</strong></span>
-                        <BaseButton variant="secondary" size="sm" @click="auth = true"
-                            >Войти</BaseButton
+                        <BaseButton
+                            variant="secondary"
+                            size="sm"
+                            class="studio-sign-in"
+                            title="Войти"
+                            @click="auth = true"
                         >
+                            <template #leading><LogIn /></template>Войти
+                        </BaseButton>
                     </template>
                 </div>
             </div>

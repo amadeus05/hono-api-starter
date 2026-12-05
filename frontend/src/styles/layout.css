@@ -1,3 +1,7 @@
+:root {
+    --page-title-size: clamp(29px, 3.45vw, 46px);
+    --page-title-leading: 1.06;
+}
 .studio-page {
     width: min(100%, 1440px);
     margin-inline: auto;
@@ -5,9 +9,9 @@
 }
 .page-title {
     color: var(--ink);
-    font-size: clamp(29px, 3.45vw, 46px);
+    font-size: var(--page-title-size);
     font-weight: 850;
-    line-height: 1.06;
+    line-height: var(--page-title-leading);
     letter-spacing: -0.054em;
     overflow-wrap: anywhere;
 }
@@ -293,16 +297,16 @@
 .dashboard-summary [data-stage] {
     --hero-stage: #c4b8db;
 }
-.dashboard-summary [data-stage=writing] {
+.dashboard-summary [data-stage='writing'] {
     --hero-stage: #bf95ff;
 }
-.dashboard-summary [data-stage=ready] {
+.dashboard-summary [data-stage='ready'] {
     --hero-stage: #a5c5ff;
 }
-.dashboard-summary [data-stage=producing] {
+.dashboard-summary [data-stage='producing'] {
     --hero-stage: #f4c08f;
 }
-.dashboard-summary [data-stage=published] {
+.dashboard-summary [data-stage='published'] {
     --hero-stage: #92dcb8;
 }
 .dashboard-stage-list {
@@ -322,7 +326,7 @@
     font-size: 12px;
 }
 .dashboard-stage-list a::before {
-    content: "";
+    content: '';
     width: 5px;
     height: 5px;
     border-radius: 50%;
@@ -344,7 +348,8 @@
     opacity: 0.76;
 }
 :root:not([data-theme='dark']) .studio-hero::after {
-    background: linear-gradient(90deg, #f4efff 16%, #f4effff7 36%, #f4efffd9 51%, #f4efff26 79%),
+    background:
+        linear-gradient(90deg, #f4efff 16%, #f4effff7 36%, #f4efffd9 51%, #f4efff26 79%),
         linear-gradient(0deg, #f4efff99, transparent 55%);
 }
 :root:not([data-theme='dark']) .hero-name {
@@ -353,7 +358,8 @@
 :root:not([data-theme='dark']) :is(.hero-content p, .dashboard-summary, .dashboard-stage-list a) {
     color: var(--muted);
 }
-:root:not([data-theme='dark']) :is(.dashboard-total strong, .dashboard-stage-list strong, .dashboard-stage-list a:hover) {
+:root:not([data-theme='dark'])
+    :is(.dashboard-total strong, .dashboard-stage-list strong, .dashboard-stage-list a:hover) {
     color: var(--ink);
 }
 :root:not([data-theme='dark']) .dashboard-stage-track {
@@ -1188,7 +1194,8 @@
         background: linear-gradient(transparent, #130d24cc);
     }
     :root:not([data-theme='dark']) .studio-hero::after {
-        background: linear-gradient(90deg, #f4efff, #f4efffde 72%, #f4efff80),
+        background:
+            linear-gradient(90deg, #f4efff, #f4efffde 72%, #f4efff80),
             linear-gradient(0deg, #f4efff, transparent 66%);
     }
     :root:not([data-theme='dark']) .dashboard-summary {

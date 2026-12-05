@@ -71,6 +71,8 @@ export class CloudinaryStorage {
             type: 'authenticated',
             secure: true,
             sign_url: true,
+            // The SDK's optional URL analytics reads package.json using Node's __dirname.
+            analytics: false,
         });
         const connection = new AbortController();
         const timeout = setTimeout(() => connection.abort(), 30_000);

@@ -4,6 +4,7 @@ CREATE TABLE `custom_fields` (
 	`name` text NOT NULL,
 	`normalized_name` text NOT NULL,
 	`kind` text NOT NULL,
+	-- Select fields store an ordered JSON array of {id, label} objects.
 	`options` text DEFAULT '[]' NOT NULL,
 	FOREIGN KEY (`owner_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
 );

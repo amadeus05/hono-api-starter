@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import { X } from '@lucide/vue';
 import type { Field } from '../../models/Idea.model';
-import { fieldChoices, type FieldDraft } from './fieldDraft';
+import type { FieldDraft } from './fieldDraft';
 import FieldDefinitionInputs from './FieldDefinitionInputs.vue';
 import BaseButton from '../ui/BaseButton.vue';
 import BaseSelect from '../ui/BaseSelect.vue';
@@ -19,12 +19,17 @@ const emit = defineEmits<{ discard: []; change: [keyof FieldDraft] }>();
 const blank = { value: 'empty', label: 'Без значения' };
 const options = computed(() => {
     const choices =
-        draft.value.kind === 'boolean' ? ['true', 'false'] : fieldChoices(draft.value.choices);
+        draft.value.kind === 'boolean'
+            ? [
+                  { id: 'true', label: 'Да' },
+                  { id: 'false', label: 'Нет' },
+              ]
+            : draft.value.choices.filter(({ label }) => label.trim());
     return [
         blank,
-        ...[...new Set(choices)].map((value) => ({
-            value: 'value:' + value,
-            label: draft.value.kind === 'boolean' ? (value === 'true' ? 'Да' : 'Нет') : value,
+        ...choices.map(({ id, label }) => ({
+            value: 'value:' + id,
+            label,
         })),
     ];
 });
@@ -33,7 +38,7 @@ const chosen = computed({
     set: (value) => update('raw', value === blank.value ? '' : value.slice('value:'.length)),
 });
 
-function update(field: keyof FieldDraft, value: string) {
+function update(field: 'raw', value: string) {
     draft.value = { ...draft.value, [field]: value };
     emit('change', field);
 }

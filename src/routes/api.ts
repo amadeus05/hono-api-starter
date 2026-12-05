@@ -9,7 +9,7 @@ import { TagController } from '../app/Http/Controllers/TagController';
 import { AttachmentController } from '../app/Http/Controllers/AttachmentController';
 import { AnimationController } from '../app/Http/Controllers/AnimationController';
 import { FieldController } from '../app/Http/Controllers/FieldController';
-import { FieldRenameSchema, FieldWriteSchema } from '../app/Http/Requests/FieldRequests';
+import { FieldUpdateSchema, FieldWriteSchema } from '../app/Http/Requests/FieldRequests';
 import { jwtAuth } from '../app/Http/Middlewares/jwtAuth';
 import {
     LoginSchema,
@@ -55,7 +55,7 @@ export function createApiRoutes(config: Config) {
     const fieldBody = bodyLimit({ maxSize: 32 * 1024 });
     authRoutes.get('/fields', fields.index);
     authRoutes.post('/fields', fieldBody, validate(FieldWriteSchema), fields.store);
-    authRoutes.patch('/fields/:id', fieldBody, validate(FieldRenameSchema), fields.update);
+    authRoutes.patch('/fields/:id', fieldBody, validate(FieldUpdateSchema), fields.update);
     authRoutes.delete('/fields/:id', fields.delete);
     authRoutes.get('/users/me', users.me);
     authRoutes.use('/media/*', jwtAuth);

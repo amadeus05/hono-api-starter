@@ -45,9 +45,9 @@ export function createMetadataApi(demo: boolean) {
             if (!demo) return studioHttp.json('/fields', { method: 'POST', json });
             return { ...(await demoStudio.createField(json)), kind: json.kind };
         },
-        async renameField(id: number, name: string): Promise<void> {
-            if (demo) await demoStudio.renameField(id, name);
-            else await studioHttp.empty(fieldPath(id), { method: 'PATCH', json: { name } });
+        async updateField(id: number, json: FieldDefinition): Promise<Field> {
+            if (!demo) return studioHttp.json(fieldPath(id), { method: 'PATCH', json });
+            return { ...(await demoStudio.updateField(id, json)), kind: json.kind };
         },
         async deleteField(id: number): Promise<void> {
             if (demo) await demoStudio.deleteField(id);

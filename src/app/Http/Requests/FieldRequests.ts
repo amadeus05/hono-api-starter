@@ -3,7 +3,8 @@ import { fieldKinds } from '../../../database/schema/customFields';
 
 const name = z.string().trim().min(1).max(50);
 const fieldId = z.number().int().positive().safe();
-const option = z.string().trim().min(1).max(70);
+const optionLabel = z.string().trim().min(1).max(70);
+const option = z.union([optionLabel, z.object({ id: z.string().uuid(), label: optionLabel })]);
 const fieldValue = z.union([z.string().max(1_000), z.number().finite(), z.boolean(), z.null()]);
 
 export const FieldWriteSchema = z
@@ -12,8 +13,13 @@ export const FieldWriteSchema = z
         if (
             kind === 'select' &&
             (!options.length ||
-                new Set(options.map((value) => value.normalize('NFKC').toLowerCase())).size !==
-                    options.length)
+                new Set(
+                    options.map((value) =>
+                        (typeof value === 'string' ? value : value.label)
+                            .normalize('NFKC')
+                            .toLowerCase(),
+                    ),
+                ).size !== options.length)
         ) {
             context.addIssue({
                 code: z.ZodIssueCode.custom,
@@ -31,7 +37,7 @@ export const FieldWriteSchema = z
             });
         }
     });
-export const FieldRenameSchema = z.object({ name });
+export const FieldUpdateSchema = z.union([FieldWriteSchema, z.object({ name }).strict()]);
 const inlineField = z.object({ definition: FieldWriteSchema, value: fieldValue.default(null) });
 
 export const IdeaFieldsSchema = z
@@ -65,5 +71,6 @@ export const IdeaFieldsSchema = z
     );
 
 export type FieldWriteDto = z.infer<typeof FieldWriteSchema>;
+export type FieldUpdateDto = z.infer<typeof FieldUpdateSchema>;
 export type FieldUpdates = z.infer<typeof IdeaFieldsSchema>['values'];
 export type IdeaFieldChanges = z.infer<typeof IdeaFieldsSchema>;

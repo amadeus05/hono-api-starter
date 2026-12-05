@@ -1,26 +1,26 @@
-import { and, eq, exists, gte, inArray, lte, ne, notInArray, sql, type SQL } from 'drizzle-orm';
+import { and, eq, exists, gte, inArray, lte, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteColumn } from 'drizzle-orm/sqlite-core';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import {
     customFields,
-    attachmentFieldValues,
     ideaFieldValues,
-    scriptFieldValues,
     type CustomField,
     type FieldValue,
 } from '../../database/schema/customFields';
 import { ideas, scriptVariants } from '../../database/schema/ideas';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
-import type { FieldWriteDto, IdeaFieldChanges } from '../Http/Requests/FieldRequests';
+import type { IdeaFieldChanges } from '../Http/Requests/FieldRequests';
 import type { IdeaQuery } from '../Http/Requests/IdeaRequests';
-import { encodeFieldValue, fieldColumns, FieldService, normalizeFieldText } from './FieldService';
+import {
+    encodeFieldValue,
+    fieldColumns,
+    FieldService,
+    findFieldOption,
+    normalizeFieldText,
+    valueTables,
+} from './FieldService';
 
-const valueTables = {
-    idea: ideaFieldValues,
-    attachment: attachmentFieldValues,
-    script: scriptFieldValues,
-};
 const childTables = { attachment: ideaAttachments, script: scriptVariants };
 
 export class FieldValueService {
@@ -110,9 +110,10 @@ export class FieldValueService {
             const catalog = new FieldService(db, this.ownerId);
             for (const id of deletedFieldIds) await catalog.delete(id);
             for (const { fieldId, definition, value } of editedFields) {
-                const field = await catalog.findOrFail(fieldId);
-                await this.checkDefinitionChange(db, recordId, field, definition);
-                record(await catalog.update(fieldId, definition), value);
+                record(
+                    await catalog.update(fieldId, definition, { scope: this.scope, recordId }),
+                    value,
+                );
             }
             for (const { definition, value } of newFields) {
                 const field = await catalog.create(definition);
@@ -161,40 +162,6 @@ export class FieldValueService {
         if (!target) throw AppException.resourceNotFound();
     }
 
-    private async checkDefinitionChange(
-        db: AnySqliteDatabase,
-        recordId: number,
-        field: CustomField,
-        definition: FieldWriteDto,
-    ) {
-        const changesType = field.kind !== definition.kind;
-        if (!changesType && definition.kind !== 'select') return;
-        const check = (table: (typeof valueTables)[keyof typeof valueTables]) =>
-            db
-                .select({ id: table.recordId })
-                .from(table)
-                .where(
-                    and(
-                        eq(table.fieldId, field.id),
-                        table === this.table ? ne(table.recordId, recordId) : undefined,
-                        changesType ? undefined : notInArray(table.textValue, definition.options),
-                    ),
-                )
-                .limit(1);
-        const conflicts = await Promise.all(Object.values(valueTables).map(check));
-        if (conflicts.some((rows) => rows.length)) {
-            throw new AppException(
-                'This change conflicts with values on other records',
-                409,
-                undefined,
-                {
-                    code: 'FIELD_IN_USE',
-                    params: { fieldId: field.id },
-                },
-            );
-        }
-    }
-
     async filter(
         { fieldId, fieldValue, fieldMin, fieldMax }: Partial<IdeaQuery>,
         parentId: SQLiteColumn,
@@ -205,7 +172,10 @@ export class FieldValueService {
         const conditions: SQL[] = [eq(table.recordId, parentId), eq(table.fieldId, field.id)];
 
         if (fieldValue !== undefined) {
-            if (field.kind === 'text' || field.kind === 'link') {
+            if (field.kind === 'select') {
+                const option = findFieldOption(field.options, fieldValue);
+                conditions.push(option ? eq(table.textValue, option.id) : sql`0`);
+            } else if (field.kind === 'text' || field.kind === 'link') {
                 conditions.push(
                     sql`instr(${table.normalizedText}, ${normalizeFieldText(fieldValue)}) > 0`,
                 );

@@ -25,11 +25,12 @@ export type Scope = 'idea' | 'attachment' | 'script';
 export type Tag = { id: number; name: string; color: string };
 export type TagDraft = Omit<Tag, 'id'>;
 export const fieldKinds = ['text', 'number', 'date', 'boolean', 'select', 'link'] as const;
+export type FieldOption = { id: string; label: string };
 export type Field = {
     id: number;
     name: string;
     kind: (typeof fieldKinds)[number];
-    options: string[];
+    options: FieldOption[];
 };
 export type FieldValue = string | number | boolean | null;
 export type FieldDefinition = Omit<Field, 'id'>;

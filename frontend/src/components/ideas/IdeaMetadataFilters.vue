@@ -53,9 +53,17 @@ const choices = computed(() => [
               { value: 'value:true', label: 'Да' },
               { value: 'value:false', label: 'Нет' },
           ]
-        : selected.value?.options.map((option) => ({ value: 'value:' + option, label: option })) ||
-          []),
+        : selected.value?.options.map(({ id, label }) => ({ value: 'value:' + id, label })) || []),
 ]);
+const selectedFieldValue = computed(() => {
+    if (selected.value?.kind !== 'select') return fieldValue.value;
+    const options = selected.value.options;
+    return (
+        options.find(({ id }) => id === fieldValue.value)?.id ??
+        options.find(({ label }) => label === fieldValue.value)?.id ??
+        ''
+    );
+});
 const activeTag = computed(() => tags.value.find((tag) => tag.id === props.query.tagId)?.name);
 const activeField = computed(
     () => fields.value.find((field) => field.id === props.query.fieldId)?.name,
@@ -136,7 +144,8 @@ function applyField() {
     emit('apply', {
         fieldId: field?.id,
         fieldScope: field ? fieldScope.value : undefined,
-        fieldValue: field && !range.value ? fieldValue.value.trim() || undefined : undefined,
+        fieldValue:
+            field && !range.value ? selectedFieldValue.value.trim() || undefined : undefined,
         fieldMin: field && range.value ? minimum || undefined : undefined,
         fieldMax: field && range.value ? maximum || undefined : undefined,
     });
@@ -201,7 +210,7 @@ function applyField() {
                 v-slot="{ control }"
             >
                 <BaseSelect
-                    :model-value="fieldValue ? 'value:' + fieldValue : 'any'"
+                    :model-value="selectedFieldValue ? 'value:' + selectedFieldValue : 'any'"
                     v-bind="control"
                     :options="choices"
                     @update:model-value="fieldValue = $event === 'any' ? '' : $event.slice(6)"

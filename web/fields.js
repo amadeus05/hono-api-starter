@@ -73,8 +73,13 @@ export function createFieldUI({
             const options =
                 field.kind === 'boolean'
                     ? booleanOptions
-                    : field.options.map((label) => [label, label]);
-            return choices(name, [['', emptyLabel], ...options], value);
+                    : field.options.map((option) =>
+                          typeof option === 'string' ? [option, option] : [option.id, option.label],
+                      );
+            const selected =
+                options.find(([id]) => id === value) ??
+                options.find(([, label]) => label === value);
+            return choices(name, [['', emptyLabel], ...options], selected?.[0] ?? value);
         }
         const label =
             name === 'fieldMin' || name === 'fieldMax' ? '' : `aria-label="${escape(field.name)}"`;
@@ -262,7 +267,7 @@ export function createFieldUI({
                         </details>
                     </div>
                 </div>
-                <label class="field" data-repeat-options ${definition.kind === 'select' ? '' : 'hidden'}>Варианты<textarea name="${prefix}-options" rows="2" maxlength="2200" placeholder="Один вариант на строку">${escape(definition.options.join('\n'))}</textarea></label>
+                <label class="field" data-repeat-options ${definition.kind === 'select' ? '' : 'hidden'}>Варианты<textarea name="${prefix}-options" rows="2" maxlength="2200" placeholder="Один вариант на строку">${escape(definition.options.map((option) => (typeof option === 'string' ? option : option.label)).join('\n'))}</textarea></label>
                 <div class="field" role="group" aria-labelledby="${prefix}-value-label">
                     <span id="${prefix}-value-label">Значение</span><div class="field-repeat-value"></div>
                 </div>
@@ -289,7 +294,7 @@ export function createFieldUI({
                 );
                 enhanceControls(valueRegion);
             }
-            renderValue(value);
+            renderValue(definition.options.find((option) => option.id === value)?.label ?? value);
             optionsInput.required = definition.kind === 'select';
             optionsInput.addEventListener('input', () => {
                 const selected = valueRegion.querySelector(':checked')?.value;
@@ -344,7 +349,11 @@ export function createFieldUI({
 
     function propertyItem(field, value) {
         const label = escape(field.name);
-        const display = escape(typeof value === 'boolean' ? (value ? 'Да' : 'Нет') : value);
+        const selected =
+            field.kind === 'select' ? field.options.find(({ id }) => id === value) : undefined;
+        const display = escape(
+            typeof value === 'boolean' ? (value ? 'Да' : 'Нет') : (selected?.label ?? value),
+        );
         const preview = `<span class="property-value-text">${display}</span>`;
         const content =
             field.kind === 'link' && /^https?:\/\//i.test(value)

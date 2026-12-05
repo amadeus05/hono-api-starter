@@ -196,7 +196,15 @@ async function save() {
                                         values[field.id]
                                     }}</span></a
                                 >
-                                <small v-else>{{ labelValue(values[field.id]) }}</small>
+                                <small v-else>{{
+                                    labelValue(
+                                        field.kind === 'select'
+                                            ? field.options.find(
+                                                  ({ id }) => id === values[field.id],
+                                              )?.label
+                                            : values[field.id],
+                                    )
+                                }}</small>
                             </div>
                             <div class="metadata-row-actions">
                                 <BaseButton

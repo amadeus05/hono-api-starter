@@ -2,7 +2,7 @@ import type { Context } from 'hono';
 import { BaseController } from '../../../core/BaseController';
 import type { AppEnv } from '../../../env';
 import { FieldService } from '../../Services/FieldService';
-import type { FieldWriteDto } from '../Requests/FieldRequests';
+import type { FieldUpdateDto, FieldWriteDto } from '../Requests/FieldRequests';
 
 export class FieldController extends BaseController {
     private service(c: Context<AppEnv>) {
@@ -13,7 +13,9 @@ export class FieldController extends BaseController {
     store = async (c: Context<AppEnv>) =>
         c.json(await this.service(c).create(this.validated<FieldWriteDto>(c)), 201);
     update = async (c: Context<AppEnv>) =>
-        c.json(await this.service(c).rename(this.id(c), this.validated<{ name: string }>(c).name));
+        c.json(
+            await this.service(c).updateDefinition(this.id(c), this.validated<FieldUpdateDto>(c)),
+        );
 
     delete = async (c: Context<AppEnv>) => {
         await this.service(c).delete(this.id(c));

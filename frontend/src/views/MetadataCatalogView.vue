@@ -131,8 +131,7 @@ async function save() {
         let saved: Entry;
         if (fields.value) {
             if (current && isField(current)) {
-                await catalog.renameField(current.id, parsed.definition.name);
-                saved = { ...current, name: parsed.definition.name };
+                saved = await catalog.updateField(current.id, parsed.definition);
             } else {
                 saved = await catalog.createField(parsed.definition);
             }
@@ -240,7 +239,10 @@ onBeforeRouteUpdate(() => !busy.value);
                             <small>
                                 {{ kindLabels[entry.kind]
                                 }}<template v-if="entry.options.length">
-                                    · {{ entry.options.join(', ') }}</template
+                                    ·
+                                    {{
+                                        entry.options.map(({ label }) => label).join(', ')
+                                    }}</template
                                 >
                             </small>
                         </template>
@@ -279,7 +281,7 @@ onBeforeRouteUpdate(() => !busy.value);
             :title="
                 editing
                     ? fields
-                        ? 'Переименовать поле'
+                        ? 'Редактировать поле'
                         : 'Редактировать тег'
                     : fields
                       ? 'Новое поле'
@@ -287,7 +289,7 @@ onBeforeRouteUpdate(() => !busy.value);
             "
             :description="
                 editing && isField(editing)
-                    ? 'Тип поля · ' + kindLabels[editing.kind]
+                    ? 'Изменения применятся везде, где используется это поле.'
                     : 'Доступно для идей, сценариев и материалов.'
             "
             :side="fields ? 'right' : 'left'"
@@ -298,7 +300,6 @@ onBeforeRouteUpdate(() => !busy.value);
                 <FieldDefinitionInputs
                     v-if="fields"
                     v-model="field"
-                    :rename-only="Boolean(editing)"
                     :errors="fieldMessages"
                     :disabled="busy"
                     @change="clearErrors"

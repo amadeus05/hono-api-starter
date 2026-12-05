@@ -225,8 +225,12 @@ it('uses shared metadata on materials and matches combined filters on the same f
     expect(conflict.status).toBe(409);
     expect(await conflict.json()).toMatchObject({ code: 'FIELD_IN_USE' });
     expect((await (await call(root, owner)).json()).data).toMatchObject([
-        { id: second.id, fields: { [narrator.id]: 'Саша' } },
-        { id: first.id, tags: [tag], fields: { [narrator.id]: 'Маша', [seconds.id]: 85 } },
+        { id: second.id, fields: { [narrator.id]: narrator.options[1].id } },
+        {
+            id: first.id,
+            tags: [tag],
+            fields: { [narrator.id]: narrator.options[0].id, [seconds.id]: 85 },
+        },
     ]);
     expect((await call(`/tags/${tag.id}`, owner, 'DELETE')).status).toBe(204);
     expect((await call(`/fields/${narrator.id}`, owner, 'DELETE')).status).toBe(204);

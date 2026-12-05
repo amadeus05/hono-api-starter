@@ -12,6 +12,7 @@ import { ideaAttachments } from './ideaAttachments';
 import { users } from './users';
 
 export const fieldKinds = ['text', 'number', 'date', 'boolean', 'select', 'link'] as const;
+export type FieldOption = { id: string; label: string };
 
 export const customFields = sqliteTable(
     'custom_fields',
@@ -23,7 +24,7 @@ export const customFields = sqliteTable(
         name: text('name').notNull(),
         normalizedName: text('normalized_name').notNull(),
         kind: text('kind', { enum: fieldKinds }).notNull(),
-        options: text('options', { mode: 'json' }).$type<string[]>().notNull().default([]),
+        options: text('options', { mode: 'json' }).$type<FieldOption[]>().notNull().default([]),
     },
     (table) => ({
         ownerName: uniqueIndex('custom_fields_owner_name_uidx').on(

@@ -67,8 +67,8 @@ const messages = {
         'The value does not match this field.',
     ],
     FIELD_IN_USE: [
-        'Тип и варианты поля можно изменить после очистки его значений в других записях.',
-        'Clear this field’s values on other records before changing its type or options.',
+        'Изменение затронет заполненные значения. Сохрани используемые варианты или сначала обнови значения.',
+        'This change conflicts with saved values. Keep the choices in use or update the saved values first.',
     ],
     FIELD_RANGE_UNSUPPORTED: [
         'Это поле не поддерживает диапазоны.',

@@ -196,12 +196,16 @@ export function demoClient() {
         [2, [3]],
         [6, [2]],
     ]);
+    const narratorOptions = [
+        { id: '00000000-0000-4000-8000-000000000001', label: 'Маша' },
+        { id: '00000000-0000-4000-8000-000000000002', label: 'Саша' },
+    ];
     const fieldCatalog = [
         { id: 1, name: 'Длительность, сек', kind: 'number', options: [] },
-        { id: 2, name: 'Диктор', kind: 'select', options: ['Маша', 'Саша'] },
+        { id: 2, name: 'Диктор', kind: 'select', options: narratorOptions },
     ];
     const fieldValues = new Map([
-        [1, { 1: 90, 2: 'Маша' }],
+        [1, { 1: 90, 2: narratorOptions[0].id }],
         [2, { 1: 120 }],
     ]);
     const attachments = [];
@@ -258,15 +262,30 @@ export function demoClient() {
         }
     }
 
-    function prepareField({ name, kind, options }, id = nextId, catalog = fieldCatalog) {
+    function optionFor(options, value) {
+        return (
+            options.find(({ id }) => id === value) ?? options.find(({ label }) => label === value)
+        );
+    }
+
+    function prepareField({ name, kind, options = [] }, id = nextId, catalog = fieldCatalog) {
         validateFieldName(name, id, catalog);
+        const previous = catalog.find((field) => field.id === id)?.options ?? [];
+        const prepared = options.map((option) =>
+            typeof option === 'string'
+                ? { id: optionFor(previous, option)?.id ?? crypto.randomUUID(), label: option }
+                : { ...option },
+        );
         if (
             kind === 'select' &&
-            (!options.length || new Set(options.map(normalize)).size !== options.length)
+            (!prepared.length ||
+                prepared.some(({ label }) => !label.trim()) ||
+                new Set(prepared.map(({ label }) => normalize(label))).size !== prepared.length ||
+                new Set(prepared.map(({ id }) => id)).size !== prepared.length)
         ) {
             throw new ApiError(422, { message: 'Добавь варианты выбора без повторов.' });
         }
-        return { id, name: name.trim(), kind, options };
+        return { id, name: name.trim(), kind, options: prepared };
     }
 
     function matchesField(item, { fieldId, fieldValue, fieldMin, fieldMax }) {
@@ -274,10 +293,12 @@ export function demoClient() {
         const value = item.fields[fieldId];
         if (value === undefined) return false;
         const field = find(fieldCatalog, fieldId);
-        if (fieldValue !== undefined)
+        if (fieldValue !== undefined) {
+            if (field.kind === 'select') return value === optionFor(field.options, fieldValue)?.id;
             return field.kind === 'text' || field.kind === 'link'
                 ? normalize(value).includes(normalize(fieldValue))
                 : String(value) === fieldValue;
+        }
         const boundary = (text) => (field.kind === 'number' ? Number(text) : text);
         return (
             (fieldMin === undefined || value >= boundary(fieldMin)) &&
@@ -361,6 +382,20 @@ export function demoClient() {
         versions.unshift(saved);
         return saved;
     }
+    const fieldStores = [fieldValues, materialFields, scriptFields];
+    function checkFieldChange(old, field, values) {
+        if (
+            values.some(
+                (entry) =>
+                    Object.hasOwn(entry, field.id) &&
+                    (old.kind !== field.kind ||
+                        (field.kind === 'select' &&
+                            !field.options.some(({ id }) => id === entry[field.id]))),
+            )
+        ) {
+            throw new ApiError(409, { code: 'FIELD_IN_USE' });
+        }
+    }
     function applyFieldChanges(
         targetFields,
         id,
@@ -369,7 +404,7 @@ export function demoClient() {
         { editedFields = [], deletedFieldIds = [] } = {},
     ) {
         const values = { ...targetFields.get(id) };
-        const otherValues = [fieldValues, materialFields, scriptFields].flatMap((store) =>
+        const otherValues = fieldStores.flatMap((store) =>
             [...store]
                 .filter(([key]) => store !== targetFields || key !== id)
                 .map(([, fields]) => fields),
@@ -379,7 +414,9 @@ export function demoClient() {
         function setValue(field, value) {
             if (value === null) delete values[field.id];
             else {
-                if (field.kind === 'select' && !field.options.includes(value)) {
+                const option =
+                    field.kind === 'select' ? optionFor(field.options, value) : undefined;
+                if (field.kind === 'select' && !option) {
                     throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
                 }
                 if (
@@ -390,22 +427,14 @@ export function demoClient() {
                 ) {
                     throw new ApiError(422, { code: 'INVALID_FIELD_VALUE' });
                 }
-                values[field.id] = value;
+                values[field.id] = option?.id ?? value;
             }
         }
         for (const { fieldId, value } of updates) setValue(find(catalog, fieldId), value);
         for (const { fieldId, definition, value } of editedFields) {
             const old = find(catalog, fieldId);
             const field = prepareField(definition, fieldId, catalog);
-            for (const other of otherValues) {
-                if (!Object.hasOwn(other, fieldId)) continue;
-                if (
-                    old.kind !== field.kind ||
-                    (field.kind === 'select' && !field.options.includes(other[fieldId]))
-                ) {
-                    throw new ApiError(409, { code: 'FIELD_IN_USE' });
-                }
-            }
+            checkFieldChange(old, field, otherValues);
             setValue(field, value);
             catalog[catalog.indexOf(old)] = field;
         }
@@ -616,6 +645,16 @@ export function demoClient() {
         async renameField(id, name) {
             validateFieldName(name, id);
             return structuredClone(Object.assign(find(fieldCatalog, id), { name: name.trim() }));
+        },
+        async updateField(id, definition) {
+            const current = find(fieldCatalog, id);
+            const field = prepareField(definition, id);
+            checkFieldChange(
+                current,
+                field,
+                fieldStores.flatMap((store) => [...store.values()]),
+            );
+            return structuredClone(Object.assign(current, field));
         },
         async deleteField(id) {
             fieldCatalog.splice(fieldCatalog.indexOf(find(fieldCatalog, id)), 1);

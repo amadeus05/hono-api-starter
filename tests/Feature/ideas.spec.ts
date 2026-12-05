@@ -212,6 +212,54 @@ it('finds ideas by metadata on the same script and returns the first matching va
     expect(unfiltered.data[0]).not.toHaveProperty('matchedScript');
 });
 
+it('edits field definitions from the catalog while preserving saved script values', async () => {
+    const owner = await register('CatalogOwner');
+    const ideaId = await createIdea(owner, 'Catalog choices');
+    const scripts = `/ideas/${ideaId}/scripts`;
+    const script = await (await request(scripts, owner, 'POST', { label: 'Script' })).json();
+    const definition = { name: 'Narrator', kind: 'select', options: ['Alice', 'Sam'] };
+    const field = await (await request('/fields', owner, 'POST', definition)).json();
+    const alice = field.options[0].id as string;
+    const values = `${scripts}/${script.id}/fields`;
+    expect(
+        (await request(values, owner, 'PUT', { values: [{ fieldId: field.id, value: 'Alice' }] }))
+            .status,
+    ).toBe(200);
+    const update = (data: unknown) => request(`/fields/${field.id}`, owner, 'PATCH', data);
+    const allowed = await update({
+        ...definition,
+        options: ['Taylor', { id: alice, label: 'Alicia' }],
+    });
+    expect(allowed.status).toBe(200);
+    expect(await allowed.json()).toMatchObject({
+        options: [{ label: 'Taylor' }, { id: alice, label: 'Alicia' }],
+    });
+    expect(await (await request(`${scripts}/${script.id}`, owner)).json()).toMatchObject({
+        fields: { [field.id]: alice },
+    });
+    for (const fieldValue of [alice, 'Alicia', 'Alice']) {
+        const url = `/ideas?${new URLSearchParams({ fieldId: String(field.id), fieldScope: 'script', fieldValue })}`;
+        const result = await request(url, owner);
+        expect(result.status).toBe(200);
+        expect(await result.json()).toMatchObject({
+            meta: { total: fieldValue === 'Alice' ? 0 : 1 },
+        });
+    }
+    for (const change of [
+        { ...definition, options: ['Taylor'] },
+        { ...definition, kind: 'number', options: [] },
+    ]) {
+        const response = await update(change);
+        expect(response.status).toBe(409);
+        expect(await response.json()).toMatchObject({ code: 'FIELD_IN_USE' });
+    }
+    expect(
+        (await request(values, owner, 'PUT', { values: [{ fieldId: field.id, value: null }] }))
+            .status,
+    ).toBe(200);
+    expect((await update({ ...definition, kind: 'number', options: [] })).status).toBe(200);
+});
+
 function request(path: string, token?: string, method = 'GET', payload?: unknown) {
     const headers = new Headers();
     if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -410,6 +458,8 @@ it('stores typed custom fields and filters ideas by ranges and values', async ()
     const note = await create(owner, 'Формат', 'text');
     const deadline = await create(owner, 'Дата', 'date');
     const actor = await create(owner, 'Диктор', 'select', ['Маша', 'Олег']);
+    const catalog = await (await request('/fields', owner)).json();
+    const actorOption = catalog.data.find(({ id }: { id: number }) => id === actor).options[0].id;
     const reference = await create(owner, 'Референс', 'link');
     const privateField = await create(other, 'Чужое поле', 'text');
     expect((await request(`/fields/${duration}`, other, 'PATCH', { name: 'Чужое' })).status).toBe(
@@ -433,7 +483,7 @@ it('stores typed custom fields and filters ideas by ranges and values', async ()
         fields: {
             [duration]: 90,
             [ready]: false,
-            [actor]: 'Маша',
+            [actor]: actorOption,
             [reference]: 'https://example.com/Storyboard',
         },
     });

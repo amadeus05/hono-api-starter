@@ -15,4 +15,12 @@
         "not_found_handling": "none",
         "run_worker_first": ["/api/*", "/health"],
     },
+    "d1_databases": [
+        {
+            "binding": "DB",
+            "database_name": "what-if-studio-db",
+            "database_id": "6cdaa0e8-857f-42c1-af37-056613491878",
+            "migrations_dir": "src/database/migrations",
+        },
+    ],
 }

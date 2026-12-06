@@ -6,8 +6,9 @@ import {
     type AnySQLiteColumn,
 } from 'drizzle-orm/sqlite-core';
 import { AppException } from './AppException';
+import type { LibSQLDatabase } from 'drizzle-orm/libsql';
 
-export type AnySqliteDatabase = BaseSQLiteDatabase<any, any, any>;
+export type AnySqliteDatabase = BaseSQLiteDatabase<any, any, any> & Pick<LibSQLDatabase, 'batch'>;
 
 export type TableWithId = SQLiteTable & {
     id: AnySQLiteColumn<{ data: number; notNull: true }>;

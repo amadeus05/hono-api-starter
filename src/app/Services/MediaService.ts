@@ -1,13 +1,13 @@
-import { and, eq, inArray, isNull, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, eq, inArray, isNull, lte, not, or, sql } from 'drizzle-orm';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { AppException } from '../../core/AppException';
 import { media, type Media } from '../../database/schema/media';
 import { MediaStorage } from '../../infrastructure/storage/MediaStorage';
+import { assertWrite, atomicWrite, idsIn } from '../../database/atomicWrite';
 
 export type MediaCollection = { modelType: string; modelId: number; collectionName: string };
 export type UploadFile = { name: string; mimeType: string; bytes: Uint8Array };
-type MediaTransaction = Parameters<Parameters<AnySqliteDatabase['transaction']>[0]>[0];
 
 export class MediaService {
     constructor(private readonly container: Container) {}
@@ -66,22 +66,19 @@ export class MediaService {
         await this.removeFiles([deleted.fileName]);
     }
 
-    async syncSingle(
-        db: MediaTransaction,
-        target: MediaCollection,
-        mediaId: number | null,
-        uploaderId: number,
-    ) {
-        return this.syncMany(db, target, mediaId === null ? [] : [mediaId], uploaderId);
+    async syncMany(target: MediaCollection, mediaIds: number[], uploaderId: number) {
+        const db = this.container.db;
+        const { allowed, updates, remove } = this.planSync(target, mediaIds, uploaderId);
+        const results = await atomicWrite(
+            db,
+            [assertWrite(db, allowed), ...updates, remove],
+            this.notAttachable,
+        );
+        const removed = results[results.length - 1] as { fileName: string }[];
+        return removed.map(({ fileName }) => fileName);
     }
 
-    // Порядок задаёт список ID. Файлы удаляются с диска после коммита транзакции.
-    async syncMany(
-        db: MediaTransaction,
-        target: MediaCollection,
-        mediaIds: number[],
-        uploaderId: number,
-    ) {
+    planSync(target: MediaCollection, mediaIds: number[], uploaderId: number) {
         if (
             mediaIds.length > 100 ||
             new Set(mediaIds).size !== mediaIds.length ||
@@ -92,41 +89,44 @@ export class MediaService {
             });
         }
 
+        const db = this.container.db;
         const scope = this.collectionScope(target);
-        if (mediaIds.length > 0) {
-            const positions = sql.join(
-                mediaIds.map((id, position) => sql`when ${id} then ${position}`),
-                sql` `,
-            );
-            const updated = await db
-                .update(media)
-                .set({
-                    ...target,
-                    position: sql`case ${media.id} ${positions} end`,
-                    updatedAt: new Date(),
-                })
-                .where(and(inArray(media.id, mediaIds), or(scope, this.ownedPending(uploaderId))))
-                .returning({ id: media.id });
-            if (updated.length !== mediaIds.length) {
-                throw new AppException('Media is not available for attachment', 403, undefined, {
-                    code: 'MEDIA_NOT_ATTACHABLE',
-                });
-            }
-        }
-
-        const previous = await db
-            .delete(media)
-            .where(mediaIds.length === 0 ? scope : and(scope, notInArray(media.id, mediaIds)))
-            .returning({ fileName: media.fileName });
-        return previous.map(({ fileName }) => fileName);
+        const selected = idsIn(media.id, mediaIds);
+        const eligible = and(selected, or(scope, this.ownedPending(uploaderId)));
+        const matches = db.select({ count: count() }).from(media).where(eligible);
+        const updates = mediaIds.length
+            ? [
+                  db
+                      .update(media)
+                      .set({
+                          ...target,
+                          position: sql`(select key from json_each(${JSON.stringify(mediaIds)}) where value = ${media.id})`,
+                          updatedAt: new Date(),
+                      })
+                      .where(eligible),
+              ]
+            : [];
+        return {
+            allowed: sql`(${matches.getSQL()}) = ${mediaIds.length}`,
+            updates,
+            remove: db
+                .delete(media)
+                .where(and(scope, not(selected)))
+                .returning({ fileName: media.fileName }),
+        };
     }
 
-    async clearModel(db: AnySqliteDatabase, modelType: string, modelId: number) {
-        const previous = await db
+    notAttachable() {
+        return new AppException('Media is not available for attachment', 403, undefined, {
+            code: 'MEDIA_NOT_ATTACHABLE',
+        });
+    }
+
+    clearModel(db: AnySqliteDatabase, modelType: string, modelId: number) {
+        return db
             .delete(media)
             .where(and(eq(media.modelType, modelType), eq(media.modelId, modelId)))
             .returning({ fileName: media.fileName });
-        return previous.map(({ fileName }) => fileName);
     }
 
     async cleanOrphans(olderThan: Date) {

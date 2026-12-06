@@ -1,10 +1,11 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { scriptVariants, scriptVersions, type ScriptVariant } from '../../database/schema/ideas';
 import { scriptTags, tags } from '../../database/schema/tags';
 import { TagService, tagColumns } from './TagService';
+import { assertWrite, atomicWrite } from '../../database/atomicWrite';
 import type {
     CreateScriptDto,
     SaveVersionDto,
@@ -45,16 +46,26 @@ export class ScriptService {
             .orderBy(tags.normalizedName);
     }
 
-    setTags(ideaId: number, variantId: number, ownerId: number, tagIds: number[]) {
+    async setTags(ideaId: number, variantId: number, ownerId: number, tagIds: number[]) {
         const unique = [...new Set(tagIds)];
-        return this.container.db.transaction(async (db) => {
-            await this.findVariant(db, ideaId, variantId);
-            await new TagService(db, ownerId).requireOwned(unique);
-            await db.delete(scriptTags).where(eq(scriptTags.variantId, variantId));
-            if (unique.length)
-                await db.insert(scriptTags).values(unique.map((tagId) => ({ variantId, tagId })));
-            return this.listTags(db, variantId, ownerId);
-        });
+        const db = this.container.db;
+        const target = db
+            .select({ id: scriptVariants.id })
+            .from(scriptVariants)
+            .where(this.variantScope(ideaId, variantId));
+        const tagsOwned = new TagService(db, ownerId).allOwned(unique);
+        await atomicWrite(
+            db,
+            [
+                assertWrite(db, sql`${exists(target)} and ${tagsOwned}`),
+                db.delete(scriptTags).where(eq(scriptTags.variantId, variantId)),
+                ...(unique.length
+                    ? [db.insert(scriptTags).values(unique.map((tagId) => ({ variantId, tagId })))]
+                    : []),
+            ],
+            AppException.resourceNotFound,
+        );
+        return this.listTags(db, variantId, ownerId);
     }
 
     async update(ideaId: number, variantId: number, { revision, ...changes }: UpdateScriptDto) {
@@ -120,23 +131,46 @@ export class ScriptService {
     }
 
     async saveVersion(ideaId: number, variantId: number, { label, revision }: SaveVersionDto) {
-        return this.container.db.transaction(async (db) => {
-            const current = await this.findVariant(db, ideaId, variantId);
-            this.checkRevision(revision, current);
-            return this.insertVersion(db, current, label);
-        });
+        const where = and(
+            this.variantScope(ideaId, variantId),
+            eq(scriptVariants.revision, revision),
+        );
+        const [snapshot] = await this.snapshotInsert(label, where).returning();
+        if (snapshot) return snapshot;
+
+        this.checkRevision(revision, await this.findVariant(this.container.db, ideaId, variantId));
+        throw AppException.resourceNotFound();
     }
 
     async restore(ideaId: number, variantId: number, versionId: number, revision: number) {
-        return this.container.db.transaction(async (db) => {
-            const current = await this.findVariant(db, ideaId, variantId);
-            const version = await this.findVersion(db, variantId, versionId);
-            const updated = await this.updateAtRevision(db, ideaId, variantId, revision, {
-                draftText: version.body,
-            });
-            await this.insertVersion(db, current, 'Before restore');
-            return updated;
-        });
+        const selectedVersion = this.container.db
+            .select({ body: scriptVersions.body })
+            .from(scriptVersions)
+            .where(and(eq(scriptVersions.id, versionId), eq(scriptVersions.variantId, variantId)));
+        const where = and(
+            this.variantScope(ideaId, variantId),
+            eq(scriptVariants.revision, revision),
+            exists(selectedVersion),
+        );
+        // Both statements use the same guard. A stale revision must not add a history entry.
+        const [, [updated]] = await this.container.db.batch([
+            this.snapshotInsert('Before restore', where),
+            this.container.db
+                .update(scriptVariants)
+                .set({
+                    draftText: sql`(${selectedVersion.getSQL()})`,
+                    revision: sql`${scriptVariants.revision} + 1`,
+                    updatedAt: new Date(),
+                })
+                .where(where)
+                .returning(),
+        ]);
+        if (updated) return updated;
+
+        const current = await this.findVariant(this.container.db, ideaId, variantId);
+        await this.findVersion(this.container.db, variantId, versionId);
+        this.checkRevision(revision, current);
+        throw AppException.resourceNotFound();
     }
 
     private variantScope(ideaId: number, variantId: number) {
@@ -201,16 +235,18 @@ export class ScriptService {
         throw AppException.resourceNotFound();
     }
 
-    private async insertVersion(db: AnySqliteDatabase, variant: ScriptVariant, label: string) {
-        const [version] = await db
-            .insert(scriptVersions)
-            .values({
-                variantId: variant.id,
-                label,
-                body: variant.draftText,
-                sourceRevision: variant.revision,
+    private snapshotInsert(label: string, where: SQL | undefined) {
+        const source = this.container.db
+            .select({
+                id: sql<number>`null`.as('id'),
+                variantId: scriptVariants.id,
+                label: sql<string>`${label}`.as('label'),
+                body: scriptVariants.draftText,
+                sourceRevision: scriptVariants.revision,
+                createdAt: sql<number>`${Date.now()}`.as('created_at'),
             })
-            .returning();
-        return version;
+            .from(scriptVariants)
+            .where(where);
+        return this.container.db.insert(scriptVersions).select(source);
     }
 }

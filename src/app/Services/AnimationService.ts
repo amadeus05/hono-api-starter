@@ -1,14 +1,16 @@
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, sql } from 'drizzle-orm';
 import { sign, verify } from 'hono/jwt';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { animations, animationVersions } from '../../database/schema/animations';
-import { ideas, scriptVariants } from '../../database/schema/ideas';
+import { ideas } from '../../database/schema/ideas';
 import { media } from '../../database/schema/media';
 import { AttachmentStorage } from '../../infrastructure/storage/AttachmentStorage';
 import { attachmentTooLarge, readAttachment } from '../../infrastructure/storage/attachmentFormats';
 import type { CreateAnimation, UploadAnimation } from '../Http/Requests/AnimationRequests';
+import { assertWrite, atomicWrite, idsIn } from '../../database/atomicWrite';
+import { ideaTarget } from './ideaTarget';
 
 const issuer = 'what-if-animation';
 const htmlFormat = {
@@ -32,7 +34,8 @@ export class AnimationService {
     }
 
     async list(ownerId: number, ideaId: number) {
-        await this.requireIdea(this.db, ownerId, ideaId);
+        const [idea] = await ideaTarget(this.db, ownerId, ideaId);
+        if (!idea) throw AppException.resourceNotFound();
         const records: (typeof animations.$inferSelect)[] = await this.db
             .select()
             .from(animations)
@@ -43,7 +46,7 @@ export class AnimationService {
             .where(
                 and(
                     eq(ideas.ownerId, ownerId),
-                    inArray(
+                    idsIn(
                         animationVersions.animationId,
                         records.map(({ id }) => id),
                     ),
@@ -62,23 +65,15 @@ export class AnimationService {
     }
 
     async create(ownerId: number, ideaId: number, { label, variantId }: CreateAnimation) {
-        return this.db.transaction(async (db) => {
-            await this.requireIdea(db, ownerId, ideaId);
-            if (variantId != null) {
-                const [variant] = await db
-                    .select({ id: scriptVariants.id })
-                    .from(scriptVariants)
-                    .where(
-                        and(eq(scriptVariants.id, variantId), eq(scriptVariants.ideaId, ideaId)),
-                    );
-                if (!variant) throw AppException.resourceNotFound();
-            }
-            const [created] = await db
-                .insert(animations)
-                .values({ ideaId, label, variantId })
-                .returning();
-            return { ...created, versions: [] };
-        });
+        const [, [created]] = await atomicWrite(
+            this.db,
+            [
+                assertWrite(this.db, exists(ideaTarget(this.db, ownerId, ideaId, variantId))),
+                this.db.insert(animations).values({ ideaId, label, variantId }).returning(),
+            ],
+            AppException.resourceNotFound,
+        );
+        return { ...created, versions: [] };
     }
 
     async upload(
@@ -105,36 +100,42 @@ export class AnimationService {
         let version: Version;
         try {
             await this.storage.write(file, input.chunks);
-            version = await this.db.transaction(async (db) => {
-                await this.requireAnimation(db, ownerId, ideaId, animationId);
-                const [{ number }] = await db
-                    .select({
-                        number: sql<number>`coalesce(max(${animationVersions.number}), 0) + 1`,
-                    })
-                    .from(animationVersions)
-                    .where(eq(animationVersions.animationId, animationId));
-                const [stored] = await db
-                    .insert(media)
-                    .values({
+            const mediaRow = this.db
+                .select({ id: media.id })
+                .from(media)
+                .where(eq(media.fileName, file.fileName));
+            const nextNumber = this.db
+                .select({
+                    number: sql<number>`coalesce(max(${animationVersions.number}), 0) + 1`,
+                })
+                .from(animationVersions)
+                .where(eq(animationVersions.animationId, animationId));
+            const [, , , [created]] = await atomicWrite(
+                this.db,
+                [
+                    assertWrite(
+                        this.db,
+                        exists(this.animationTarget(this.db, ownerId, ideaId, animationId)),
+                    ),
+                    this.db.insert(media).values({
                         ...file,
                         name: dto.name,
                         size: input.size(),
                         modelType: 'animations',
                         modelId: animationId,
                         collectionName: 'versions',
-                    })
-                    .returning({ id: media.id });
-                const [created] = await db
-                    .insert(animationVersions)
-                    .values({
+                    }),
+                    this.db.insert(animationVersions).values({
                         animationId,
-                        mediaId: stored.id,
-                        number,
+                        mediaId: sql`(${mediaRow.getSQL()})`,
+                        number: sql`(${nextNumber.getSQL()})`,
                         note: dto.note,
-                    })
-                    .returning({ id: animationVersions.id });
-                return this.requireVersion(db, ownerId, created.id);
-            });
+                    }),
+                    this.versionQuery(this.db).where(eq(media.fileName, file.fileName)),
+                ],
+                AppException.resourceNotFound,
+            );
+            version = created;
         } catch (error) {
             await this.storage.removeFiles([file]);
             throw error;
@@ -143,32 +144,38 @@ export class AnimationService {
     }
 
     async setCurrent(ownerId: number, ideaId: number, animationId: number, versionId: number) {
-        return this.db.transaction(async (db) => {
-            await this.requireAnimation(db, ownerId, ideaId, animationId);
-            const [target] = await db
-                .select({ id: animationVersions.id })
-                .from(animationVersions)
-                .where(
-                    and(
-                        eq(animationVersions.animationId, animationId),
-                        eq(animationVersions.id, versionId),
+        const target = this.db
+            .select({ id: animationVersions.id })
+            .from(animationVersions)
+            .where(
+                and(
+                    eq(animationVersions.animationId, animationId),
+                    eq(animationVersions.id, versionId),
+                ),
+            );
+        await atomicWrite(
+            this.db,
+            [
+                assertWrite(
+                    this.db,
+                    sql`${exists(this.animationTarget(this.db, ownerId, ideaId, animationId))} and ${exists(target)}`,
+                ),
+                this.db
+                    .update(animationVersions)
+                    .set({ current: false })
+                    .where(
+                        and(
+                            eq(animationVersions.animationId, animationId),
+                            eq(animationVersions.current, true),
+                        ),
                     ),
-                );
-            if (!target) throw AppException.resourceNotFound();
-            await db
-                .update(animationVersions)
-                .set({ current: false })
-                .where(
-                    and(
-                        eq(animationVersions.animationId, animationId),
-                        eq(animationVersions.current, true),
-                    ),
-                );
-            await db
-                .update(animationVersions)
-                .set({ current: true })
-                .where(eq(animationVersions.id, versionId));
-        });
+                this.db
+                    .update(animationVersions)
+                    .set({ current: true })
+                    .where(eq(animationVersions.id, versionId)),
+            ],
+            AppException.resourceNotFound,
+        );
     }
 
     async file(id: number, ticket: string, download: boolean) {
@@ -191,21 +198,13 @@ export class AnimationService {
         return new Response(await this.storage.open(version), { headers });
     }
 
-    private async requireIdea(db: AnySqliteDatabase, ownerId: number, ideaId: number) {
-        const [item] = await db
-            .select({ id: ideas.id })
-            .from(ideas)
-            .where(and(eq(ideas.id, ideaId), eq(ideas.ownerId, ownerId)));
-        if (!item) throw AppException.resourceNotFound();
-    }
-
-    private async requireAnimation(
+    private animationTarget(
         db: AnySqliteDatabase,
         ownerId: number,
         ideaId: number,
         animationId: number,
     ) {
-        const [item] = await db
+        return db
             .select({ id: animations.id })
             .from(animations)
             .innerJoin(ideas, eq(ideas.id, animations.ideaId))
@@ -216,6 +215,15 @@ export class AnimationService {
                     eq(animations.id, animationId),
                 ),
             );
+    }
+
+    private async requireAnimation(
+        db: AnySqliteDatabase,
+        ownerId: number,
+        ideaId: number,
+        animationId: number,
+    ) {
+        const [item] = await this.animationTarget(db, ownerId, ideaId, animationId);
         if (!item) throw AppException.resourceNotFound();
     }
 

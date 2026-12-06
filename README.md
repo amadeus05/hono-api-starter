@@ -48,7 +48,7 @@ npm run dev
 
 `REGISTRATION_ENABLED=false` закрывает создание аккаунтов. Существующие аккаунты могут войти. Node.js читает настройку из `.env` и по умолчанию разрешает регистрацию. Worker по умолчанию закрывает регистрацию. Для первого аккаунта временно задай `REGISTRATION_ENABLED=true` в настройках Worker, создай аккаунт и верни `false`. Локальный Worker читает эту переменную из `.dev.vars`.
 
-Worker отдаёт Vue по `/studio/` и запускает тот же Hono API по `/api/v1/`. Для базы используется Turso через libSQL. Материалы и версии HTML в этом режиме хранятся в Cloudinary. Обычный `npm run dev` по-прежнему запускает Node.js с локальной базой.
+Worker отдаёт Vue по `/studio/` и запускает тот же Hono API по `/api/v1/`. Worker поддерживает `DB_DRIVER=turso` и `DB_DRIVER=d1`. Материалы и версии HTML хранятся в Cloudinary. Обычный `npm run dev` запускает Node.js и по умолчанию использует локальную SQLite.
 
 1. Задай `TURSO_DATABASE_URL` и `TURSO_AUTH_TOKEN` в серверном `.env` и выполни `npm run db:migrate -- --turso`. Чтобы перенести текущую библиотеку, создай базу из резервной копии SQLite через `turso db create <name> --from-dump <backup.sql>` перед запуском миграций. Если переносишь метаданные уже загруженных файлов, укажи тот же аккаунт Cloudinary.
 2. Скопируй `.dev.vars.example` в `.dev.vars` и заполни `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `JWT_SECRET` и `CLOUDINARY_URL`. Worker по умолчанию использует `DB_DRIVER=turso`. Для Cloudinary также можно задать `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` и `CLOUDINARY_API_SECRET` вместо URL.
@@ -56,6 +56,8 @@ Worker отдаёт Vue по `/studio/` и запускает тот же Hono A
 4. Для публикации авторизуйся через `npx wrangler login`, проверь сборку через `npx wrangler deploy --dry-run` и выполни `npx wrangler deploy --secrets-file .dev.vars.production`. В `.dev.vars.production` укажи значения для опубликованной студии. Оба файла исключены из Git.
 
 Worker не использует локальную папку `data/uploads` как постоянное хранилище. Файлы, ранее сохранённые там, нужно перенести отдельно. Загрузка аватаров через локальный драйвер и опрос фоновых задач относятся к запуску на Node.js.
+
+Для D1 выбери `DB_DRIVER=d1` и подключи базу к привязке `DB` в `wrangler.jsonc`. Примени миграции `npx wrangler d1 migrations apply DB --local` для локального запуска или `npx wrangler d1 migrations apply DB --remote` для удалённой базы перед публикацией. SQLite, Turso и D1 используют одну схему и общие запросы. Миграции подготавливают схему выбранной базы. Перенос записей из другой базы выполняется отдельно.
 
 ### TODO
 

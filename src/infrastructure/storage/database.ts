@@ -9,6 +9,7 @@ import { openTurso } from './turso';
 
 export async function openConfiguredDatabase(config: DatabaseConfig): Promise<LibSqlConnection> {
     if (config.DB_DRIVER === 'turso') return openTurso(config);
+    if (config.DB_DRIVER === 'd1') throw new Error('DB_DRIVER=d1 requires a Worker D1 binding');
     if (!config.DATABASE_URL.startsWith('file:')) {
         throw new Error('DATABASE_URL must use file: with DB_DRIVER=sqlite');
     }

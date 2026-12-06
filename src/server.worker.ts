@@ -1,3 +1,4 @@
+import { drizzle as drizzleD1, type AnyD1Database } from 'drizzle-orm/d1';
 import { createApp } from './app';
 import { readConfig } from './config';
 import { Container } from './core/container';
@@ -6,6 +7,7 @@ import { openTurso } from './infrastructure/storage/turso';
 
 interface WorkerEnv {
     ASSETS: { fetch(request: Request): Promise<Response> };
+    DB?: AnyD1Database;
     DB_DRIVER?: string;
     TURSO_DATABASE_URL?: string;
     TURSO_AUTH_TOKEN?: string;
@@ -53,14 +55,18 @@ export default {
         if (path !== '/health' && path !== '/api/v1' && !path.startsWith('/api/v1/'))
             return notFound();
 
-        const { ASSETS, ...vars } = env;
+        const { ASSETS, DB, ...vars } = env;
         const driver = vars.DB_DRIVER ?? 'turso';
         if (
-            driver !== 'turso' ||
-            !vars.TURSO_DATABASE_URL?.trim() ||
-            !vars.TURSO_AUTH_TOKEN?.trim()
+            driver === 'd1'
+                ? !DB
+                : driver !== 'turso' ||
+                  !vars.TURSO_DATABASE_URL?.trim() ||
+                  !vars.TURSO_AUTH_TOKEN?.trim()
         ) {
-            console.error('[Worker] Expected DB_DRIVER=turso with Turso credentials');
+            console.error(
+                '[Worker] Expected a D1 binding or Turso credentials for the selected database driver',
+            );
             return Response.json(
                 { code: 'DATABASE_UNAVAILABLE', message: 'Database is unavailable' },
                 { status: 503 },
@@ -73,6 +79,11 @@ export default {
             REGISTRATION_ENABLED: vars.REGISTRATION_ENABLED ?? 'false',
             MEDIA_STORAGE: 'cloudinary',
         });
+        if (driver === 'd1' && DB) {
+            const db = drizzleD1(DB);
+            const app = createApp(new Container(db, config));
+            return app.fetch(request, env);
+        }
         const database = openTurso(config);
         try {
             const app = createApp(new Container(database.db, config));

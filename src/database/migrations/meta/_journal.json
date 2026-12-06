@@ -99,6 +99,13 @@
       "when": 1796420152762,
       "tag": "0013_script_field_values",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "6",
+      "when": 1796513934983,
+      "tag": "0014_atomic_write_assertions",
+      "breakpoints": true
     }
   ]
 }

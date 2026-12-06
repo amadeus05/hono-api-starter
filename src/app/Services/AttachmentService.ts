@@ -1,11 +1,11 @@
-import { and, desc, eq, inArray, or, type GetColumnData } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, or, sql, type GetColumnData } from 'drizzle-orm';
 import { sign, verify } from 'hono/jwt';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
 import { animations, animationVersions } from '../../database/schema/animations';
-import { ideas, scriptVariants } from '../../database/schema/ideas';
+import { ideas } from '../../database/schema/ideas';
 import { media } from '../../database/schema/media';
 import { attachmentTags, tags, type Tag } from '../../database/schema/tags';
 import type { FieldValue } from '../../database/schema/customFields';
@@ -22,6 +22,8 @@ import type { AttachmentUpdate, AttachmentUpload } from '../Http/Requests/Attach
 import type { IdeaFieldChanges } from '../Http/Requests/FieldRequests';
 import { FieldValueService } from './FieldValueService';
 import { tagColumns, TagService } from './TagService';
+import { assertWrite, atomicWrite, idsIn } from '../../database/atomicWrite';
+import { ideaTarget } from './ideaTarget';
 
 const ticketIssuer = 'what-if-attachment';
 const fileColumns = { fileName: media.fileName, disk: media.disk, mimeType: media.mimeType };
@@ -76,29 +78,30 @@ export class AttachmentService {
         let item: Attachment;
         try {
             await this.storage.write(file, input.chunks);
-            item = await this.db.transaction(async (db) => {
-                await this.assertTarget(db, ownerId, ideaId, variantId);
-                const [stored] = await db
-                    .insert(media)
-                    .values({
+            const mediaRow = this.db
+                .select({ id: media.id })
+                .from(media)
+                .where(eq(media.fileName, fileName));
+            const [, , , [created]] = await atomicWrite(
+                this.db,
+                [
+                    assertWrite(this.db, exists(ideaTarget(this.db, ownerId, ideaId, variantId))),
+                    this.db.insert(media).values({
                         ...file,
                         name,
                         size: input.size(),
                         modelType: 'ideas',
                         modelId: ideaId,
                         collectionName: 'attachments',
-                    })
-                    .returning({ id: media.id });
-                const [attachment] = await db
-                    .insert(ideaAttachments)
-                    .values({
-                        ideaId,
-                        variantId,
-                        mediaId: stored.id,
-                    })
-                    .returning({ id: ideaAttachments.id });
-                return this.find(db, ownerId, attachment.id, ideaId);
-            });
+                    }),
+                    this.db
+                        .insert(ideaAttachments)
+                        .values({ ideaId, variantId, mediaId: sql`(${mediaRow.getSQL()})` }),
+                    this.query(this.db).where(eq(media.fileName, fileName)),
+                ],
+                AppException.resourceNotFound,
+            );
+            item = created;
         } catch (error) {
             await this.removeFiles([file]);
             throw error;
@@ -107,38 +110,63 @@ export class AttachmentService {
     }
 
     async update(ownerId: number, ideaId: number, id: number, dto: AttachmentUpdate) {
-        const item = await this.db.transaction(async (db) => {
-            const current = await this.find(db, ownerId, id, ideaId);
-            const { name, ...attachment } = dto;
-            if (attachment.variantId != null)
-                await this.assertTarget(db, ownerId, ideaId, attachment.variantId);
-            if (name !== undefined) {
-                await db
+        const { name, ...attachment } = dto;
+        const target = this.query(this.db).where(this.scope(ownerId, id, ideaId));
+        const mediaRow = this.db
+            .select({ id: ideaAttachments.mediaId })
+            .from(ideaAttachments)
+            .where(eq(ideaAttachments.id, id));
+        const writes = [];
+        if (name !== undefined) {
+            writes.push(
+                this.db
                     .update(media)
                     .set({ name, updatedAt: new Date() })
-                    .where(eq(media.id, current.mediaId));
-            }
-            if (Object.keys(attachment).length) {
-                await db.update(ideaAttachments).set(attachment).where(eq(ideaAttachments.id, id));
-            }
-            return this.find(db, ownerId, id, ideaId);
-        });
+                    .where(inArray(media.id, mediaRow)),
+            );
+        }
+        if (Object.keys(attachment).length) {
+            writes.push(
+                this.db.update(ideaAttachments).set(attachment).where(eq(ideaAttachments.id, id)),
+            );
+        }
+        const results = await atomicWrite(
+            this.db,
+            [
+                assertWrite(
+                    this.db,
+                    sql`${exists(target)} and ${exists(ideaTarget(this.db, ownerId, ideaId, attachment.variantId))}`,
+                ),
+                ...writes,
+                target,
+            ],
+            AppException.resourceNotFound,
+        );
+        const [item] = results[results.length - 1] as Attachment[];
         const [updated] = await this.withMetadata(ownerId, [item]);
         return updated;
     }
 
     async setTags(ownerId: number, ideaId: number, id: number, tagIds: number[]) {
         const unique = [...new Set(tagIds)];
-        const item = await this.db.transaction(async (db) => {
-            const current = await this.find(db, ownerId, id, ideaId);
-            await new TagService(db, ownerId).requireOwned(unique);
-            await db.delete(attachmentTags).where(eq(attachmentTags.attachmentId, id));
-            if (unique.length)
-                await db
-                    .insert(attachmentTags)
-                    .values(unique.map((tagId) => ({ attachmentId: id, tagId })));
-            return current;
-        });
+        const target = this.query(this.db).where(this.scope(ownerId, id, ideaId));
+        const tagsOwned = new TagService(this.db, ownerId).allOwned(unique);
+        const [[item]] = await atomicWrite(
+            this.db,
+            [
+                target,
+                assertWrite(this.db, sql`${exists(target)} and ${tagsOwned}`),
+                this.db.delete(attachmentTags).where(eq(attachmentTags.attachmentId, id)),
+                ...(unique.length
+                    ? [
+                          this.db
+                              .insert(attachmentTags)
+                              .values(unique.map((tagId) => ({ attachmentId: id, tagId }))),
+                      ]
+                    : []),
+            ],
+            AppException.resourceNotFound,
+        );
         const [updated] = await this.withMetadata(ownerId, [item]);
         return updated;
     }
@@ -158,7 +186,7 @@ export class AttachmentService {
                 .select({ attachmentId: attachmentTags.attachmentId, ...tagColumns })
                 .from(attachmentTags)
                 .innerJoin(tags, and(eq(tags.id, attachmentTags.tagId), eq(tags.ownerId, ownerId)))
-                .where(inArray(attachmentTags.attachmentId, ids))
+                .where(idsIn(attachmentTags.attachmentId, ids))
                 .orderBy(tags.normalizedName),
             new FieldValueService(this.db, ownerId, 'attachment').list(ids),
         ]);
@@ -170,19 +198,20 @@ export class AttachmentService {
     }
 
     async delete(ownerId: number, ideaId: number, id: number) {
-        const removed = await this.db.transaction(async (db) => {
-            const item = await this.find(db, ownerId, id, ideaId);
-            await db.delete(media).where(eq(media.id, item.mediaId));
-            return item;
-        });
+        const target = this.db
+            .select({ id: ideaAttachments.mediaId })
+            .from(ideaAttachments)
+            .innerJoin(ideas, eq(ideas.id, ideaAttachments.ideaId))
+            .where(this.scope(ownerId, id, ideaId));
+        const [removed] = await this.db
+            .delete(media)
+            .where(inArray(media.id, target))
+            .returning(fileColumns);
+        if (!removed) throw AppException.resourceNotFound();
         await this.removeFiles([removed]);
     }
 
-    async clearForIdeas(
-        db: AnySqliteDatabase,
-        ownerId: number,
-        ideaId?: number,
-    ): Promise<StoredAttachment[]> {
+    clearForIdeas(db: AnySqliteDatabase, ownerId: number, ideaId?: number) {
         const scope = and(
             eq(ideas.ownerId, ownerId),
             ideaId === undefined ? undefined : eq(ideas.id, ideaId),
@@ -262,10 +291,19 @@ export class AttachmentService {
 
     private query(db: AnySqliteDatabase) {
         return db
-            .select(columns)
+            // D1 batch results are keyed by the SQL column name. Keep both IDs distinct.
+            .select({ ...columns, mediaId: sql<number>`${media.id}`.as('media_id') })
             .from(ideaAttachments)
             .innerJoin(ideas, eq(ideas.id, ideaAttachments.ideaId))
             .innerJoin(media, eq(media.id, ideaAttachments.mediaId));
+    }
+
+    private scope(ownerId: number, id: number, ideaId?: number) {
+        return and(
+            eq(ideas.ownerId, ownerId),
+            eq(ideaAttachments.id, id),
+            ideaId === undefined ? undefined : eq(ideaAttachments.ideaId, ideaId),
+        );
     }
 
     private async find(
@@ -274,13 +312,7 @@ export class AttachmentService {
         id: number,
         ideaId?: number,
     ): Promise<Attachment> {
-        const [item] = await this.query(db).where(
-            and(
-                eq(ideas.ownerId, ownerId),
-                eq(ideaAttachments.id, id),
-                ideaId === undefined ? undefined : eq(ideaAttachments.ideaId, ideaId),
-            ),
-        );
+        const [item] = await this.query(db).where(this.scope(ownerId, id, ideaId));
         if (!item) throw AppException.resourceNotFound();
         return item;
     }
@@ -291,17 +323,8 @@ export class AttachmentService {
         ideaId: number,
         variantId?: number,
     ) {
-        const [idea] = await db
-            .select({ id: ideas.id })
-            .from(ideas)
-            .where(and(eq(ideas.id, ideaId), eq(ideas.ownerId, ownerId)));
+        const [idea] = await ideaTarget(db, ownerId, ideaId, variantId);
         if (!idea) throw AppException.resourceNotFound();
-        if (variantId === undefined) return;
-        const [variant] = await db
-            .select({ id: scriptVariants.id })
-            .from(scriptVariants)
-            .where(and(eq(scriptVariants.id, variantId), eq(scriptVariants.ideaId, ideaId)));
-        if (!variant) throw AppException.resourceNotFound();
     }
 
     private async present(

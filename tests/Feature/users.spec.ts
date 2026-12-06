@@ -112,8 +112,7 @@ describe('User API', () => {
         const { db } = test.container;
         const service = test.container.resolve(MediaService);
         const target = { modelType: 'users', modelId: id, collectionName: 'gallery' };
-        const sync = (ids: number[]) =>
-            db.transaction((tx) => service.syncMany(tx, target, ids, id));
+        const sync = (ids: number[]) => service.syncMany(target, ids, id);
         const item: { id: number; files: Media[] } = { id, files: [] };
         const loader = new MediaLoader<typeof item>(db, 'users', 'gallery', (user, files) => {
             user.files = files;

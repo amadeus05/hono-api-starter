@@ -1,7 +1,8 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import { media, type Media } from '../../database/schema/media';
 import type { DetailLoader } from '../../core/loaders/DetailLoader';
+import { idsIn } from '../../database/atomicWrite';
 
 export class MediaLoader<TItem extends { id: number }> implements DetailLoader<TItem> {
     constructor(
@@ -20,7 +21,7 @@ export class MediaLoader<TItem extends { id: number }> implements DetailLoader<T
                 and(
                     eq(media.modelType, this.modelType),
                     eq(media.collectionName, this.collectionName),
-                    inArray(
+                    idsIn(
                         media.modelId,
                         items.map(({ id }) => id),
                     ),

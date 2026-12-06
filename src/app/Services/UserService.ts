@@ -1,4 +1,4 @@
-import { and, eq, like, ne, type SQL } from 'drizzle-orm';
+import { and, eq, exists, like, ne, sql, type SQL } from 'drizzle-orm';
 import { BaseCrudService } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { AppException } from '../../core/AppException';
@@ -9,6 +9,7 @@ import { users, type NewUser, type User } from '../../database/schema/users';
 import { MediaService } from './MediaService';
 import { AttachmentService } from './AttachmentService';
 import type { UpdateUserDto } from '../Http/Requests/UserRequests';
+import { assertWrite, atomicWrite } from '../../database/atomicWrite';
 
 export type UserWithDetails = User & { avatar?: Media | null };
 
@@ -45,52 +46,63 @@ export class UserService extends BaseCrudService<typeof users, User, NewUser, Us
     async updateProfile(entity: User, { name, mediaId }: UpdateUserDto, uploaderId: number) {
         if (mediaId === undefined && name === undefined) return this.show(entity.id);
 
-        const media = this.container.resolve(MediaService);
+        const where = this.whereForId(entity.id);
         const nameChanged =
             mediaId === undefined && name !== undefined ? ne(users.name, name) : undefined;
-        const result = await this.db.transaction(async (db) => {
-            const [user] = await db
-                .update(users)
-                .set({ name, updatedAt: new Date() })
-                .where(and(this.whereForId(entity.id), nameChanged))
-                .returning();
-            if (!user) {
-                if (nameChanged) return undefined;
-                throw AppException.resourceNotFound();
+        const update = this.db
+            .update(users)
+            .set({ name, updatedAt: new Date() })
+            .where(and(where, nameChanged))
+            .returning();
+        if (mediaId === undefined) {
+            const [user] = await update;
+            return user ? this.details(user) : this.show(entity.id);
+        }
+
+        const media = this.container.resolve(MediaService);
+        const target = { modelType: 'users', modelId: entity.id, collectionName: 'avatar' };
+        const existsUser = exists(this.db.select({ id: users.id }).from(users).where(where));
+        const { allowed, updates, remove } = media.planSync(
+            target,
+            mediaId === null ? [] : [mediaId],
+            uploaderId,
+        );
+        const result = await atomicWrite(
+            this.db,
+            [assertWrite(this.db, sql`${existsUser} and ${allowed}`), update, ...updates, remove],
+            media.notAttachable,
+        ).catch(async (error: unknown) => {
+            if (error instanceof AppException && error.detail?.code === 'MEDIA_NOT_ATTACHABLE') {
+                await this.findOrFail(entity.id);
             }
-
-            const removed =
-                mediaId === undefined
-                    ? []
-                    : await media.syncSingle(
-                          db,
-                          { modelType: 'users', modelId: user.id, collectionName: 'avatar' },
-                          mediaId,
-                          uploaderId,
-                      );
-            return { user, removed };
+            throw error;
         });
-
-        if (!result) return this.show(entity.id);
-        await media.removeFiles(result.removed);
-        return this.details(result.user);
+        const user = result[1][0];
+        const removed = result[result.length - 1] as { fileName: string }[];
+        await media.removeFiles(removed.map(({ fileName }) => fileName));
+        return this.details(user);
     }
 
     override async delete(entity: User): Promise<void> {
         const media = this.container.resolve(MediaService);
         const attachments = this.container.resolve(AttachmentService);
-        const removed = await this.db.transaction(async (db) => {
-            const ideaFiles = await attachments.clearForIdeas(db, entity.id);
-            const [deleted] = await db
-                .delete(users)
-                .where(this.whereForId(entity.id))
-                .returning({ id: users.id });
-            if (!deleted) throw AppException.resourceNotFound();
-            return { ideaFiles, userFiles: await media.clearModel(db, 'users', deleted.id) };
-        });
+        const target = this.db
+            .select({ id: users.id })
+            .from(users)
+            .where(this.whereForId(entity.id));
+        const [, ideaFiles, userFiles] = await atomicWrite(
+            this.db,
+            [
+                assertWrite(this.db, exists(target)),
+                attachments.clearForIdeas(this.db, entity.id),
+                media.clearModel(this.db, 'users', entity.id),
+                this.db.delete(users).where(this.whereForId(entity.id)),
+            ],
+            AppException.resourceNotFound,
+        );
         await Promise.all([
-            attachments.removeFiles(removed.ideaFiles),
-            media.removeFiles(removed.userFiles),
+            attachments.removeFiles(ideaFiles),
+            media.removeFiles(userFiles.map(({ fileName }) => fileName)),
         ]);
     }
 }

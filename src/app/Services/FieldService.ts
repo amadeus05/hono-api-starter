@@ -1,4 +1,4 @@
-import { and, asc, eq, ne, notExists, notInArray } from 'drizzle-orm';
+import { and, asc, eq, ne, notExists, sql } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
 import type { AnySqliteDatabase } from '../../core/BaseCrudService';
 import {
@@ -28,7 +28,7 @@ export const fieldColumns = {
 };
 export const normalizeFieldText = (value: string) => value.normalize('NFKC').toLowerCase();
 
-function prepareOptions(
+export function prepareOptions(
     options: FieldWriteDto['options'],
     previous: FieldOption[] = [],
 ): FieldOption[] {
@@ -68,7 +68,10 @@ function validLink(value: string) {
     }
 }
 
-export function encodeFieldValue(field: CustomField, value: FieldValue) {
+export function encodeFieldValue(
+    field: Pick<CustomField, 'kind' | 'options'> & { id?: number },
+    value: FieldValue,
+) {
     if (field.kind === 'boolean' && typeof value === 'boolean') {
         return { numberValue: Number(value), textValue: null, normalizedText: null };
     }
@@ -95,7 +98,7 @@ export function encodeFieldValue(field: CustomField, value: FieldValue) {
     }
     throw new AppException('Value does not match the custom field', 422, undefined, {
         code: 'INVALID_FIELD_VALUE',
-        params: { fieldId: field.id },
+        params: field.id === undefined ? undefined : { fieldId: field.id },
     });
 }
 
@@ -138,24 +141,19 @@ export class FieldService {
             })
             .onConflictDoNothing({ target: [customFields.ownerId, customFields.normalizedName] })
             .returning(fieldColumns);
-        if (!field) this.duplicate();
+        if (!field) throw duplicateFieldName();
         return field;
     }
 
     async updateDefinition(id: number, dto: FieldUpdateDto): Promise<CustomField> {
-        return this.db.transaction((db) => new FieldService(db, this.ownerId).update(id, dto));
-    }
-
-    async update(id: number, dto: FieldUpdateDto, editedValue?: EditedValue): Promise<CustomField> {
-        let changes: { name: string; kind?: CustomField['kind']; options?: FieldOption[] } = {
-            name: dto.name,
-        };
-        if ('kind' in dto) {
-            const field = await this.findOrFail(id);
-            const definition = { ...dto, options: prepareOptions(dto.options, field.options) };
-            await this.checkDefinitionChange(field, definition, editedValue);
-            changes = definition;
-        }
+        const field = await this.findOrFail(id);
+        const definition =
+            'kind' in dto
+                ? { ...dto, options: prepareOptions(dto.options, field.options) }
+                : undefined;
+        const checks = this.definitionChecks(
+            definition ? [definitionCheck(field, definition)] : [],
+        );
         const normalizedName = normalizeFieldText(dto.name);
         const duplicate = this.db
             .select({ id: customFields.id })
@@ -167,53 +165,80 @@ export class FieldService {
                     ne(customFields.id, id),
                 ),
             );
-        const [field] = await this.db
+        const [saved] = await this.db
             .update(customFields)
-            .set({ ...changes, normalizedName })
-            .where(and(this.scope(), eq(customFields.id, id), notExists(duplicate)))
+            .set({ name: dto.name, ...definition, normalizedName })
+            .where(
+                and(
+                    this.scope(),
+                    eq(customFields.id, id),
+                    notExists(duplicate),
+                    ...(definition
+                        ? [
+                              eq(customFields.kind, field.kind),
+                              sql`json(${customFields.options}) = json(${JSON.stringify(field.options)})`,
+                          ]
+                        : []),
+                    ...checks.map((query) => notExists(query)),
+                ),
+            )
             .returning(fieldColumns);
-        if (field) return field;
-        await this.findOrFail(id);
-        return this.duplicate();
+        if (saved) return saved;
+        const current = await this.findOrFail(id);
+        if (
+            definition &&
+            (current.kind !== field.kind ||
+                JSON.stringify(current.options) !== JSON.stringify(field.options))
+        ) {
+            throw new AppException('Data changed. Try again.', 409);
+        }
+        await this.requireUnusedChoices(checks);
+        throw duplicateFieldName();
     }
 
-    private async checkDefinitionChange(
-        field: CustomField,
-        definition: Pick<CustomField, 'kind' | 'options'>,
-        editedValue?: EditedValue,
-    ) {
-        const changesType = field.kind !== definition.kind;
-        const optionIds = definition.options.map(({ id }) => id);
-        if (!changesType && field.options.every(({ id }) => optionIds.includes(id))) return;
-
-        const conflicts = await Promise.all(
-            Object.entries(valueTables).map(([scope, table]) =>
-                this.db
-                    .select({ id: table.recordId })
-                    .from(table)
-                    .where(
-                        and(
-                            eq(table.fieldId, field.id),
-                            editedValue?.scope === scope
-                                ? ne(table.recordId, editedValue.recordId)
-                                : undefined,
-                            changesType ? undefined : notInArray(table.textValue, optionIds),
-                        ),
-                    )
-                    .limit(1),
-            ),
+    definitionChecks(definitions: DefinitionCheck[], editedValue?: EditedValue) {
+        const edited = definitions.filter(
+            ({ changesType, removesOptions }) => changesType || removesOptions,
         );
-        if (conflicts.some((rows) => rows.length)) {
+        if (!edited.length) return [];
+        return Object.entries(valueTables).map(([scope, table]) =>
+            this.db
+                .select({ id: table.fieldId })
+                .from(table)
+                .innerJoin(
+                    sql`json_each(${JSON.stringify(edited)}) as edited`,
+                    sql`${table.fieldId} = json_extract(edited.value, '$.id')`,
+                )
+                .where(
+                    and(
+                        editedValue?.scope === scope
+                            ? ne(table.recordId, editedValue.recordId)
+                            : undefined,
+                        sql`(json_extract(edited.value, '$.changesType') = 1
+                        or (${table.textValue} is not null and not exists (
+                            select 1 from json_each(json_extract(edited.value, '$.optionIds')) as allowed
+                            where allowed.value = ${table.textValue}
+                        )))`,
+                    ),
+                )
+                .orderBy(sql`edited.key`)
+                .limit(1),
+        );
+    }
+
+    async requireUnusedChoices(checks: ReturnType<FieldService['definitionChecks']>) {
+        const matches = await Promise.all(checks);
+        const used = matches.flat()[0];
+        if (used)
             throw new AppException(
                 'This change conflicts with saved field values',
                 409,
                 undefined,
                 {
                     code: 'FIELD_IN_USE',
-                    params: { fieldId: field.id },
+                    params: { fieldId: used.id },
                 },
             );
-        }
     }
 
     async delete(id: number) {
@@ -223,10 +248,25 @@ export class FieldService {
             .returning({ id: customFields.id });
         if (!field) throw AppException.resourceNotFound();
     }
+}
 
-    private duplicate(): never {
-        throw new AppException('A custom field with this name already exists', 409, undefined, {
-            code: 'FIELD_NAME_CONFLICT',
-        });
-    }
+type DefinitionCheck = ReturnType<typeof definitionCheck>;
+
+export function definitionCheck(
+    field: CustomField,
+    definition: Pick<CustomField, 'kind' | 'options'>,
+) {
+    const optionIds = definition.options.map(({ id }) => id);
+    return {
+        id: field.id,
+        changesType: field.kind !== definition.kind,
+        removesOptions: field.options.some(({ id }) => !optionIds.includes(id)),
+        optionIds,
+    };
+}
+
+export function duplicateFieldName() {
+    return new AppException('A custom field with this name already exists', 409, undefined, {
+        code: 'FIELD_NAME_CONFLICT',
+    });
 }

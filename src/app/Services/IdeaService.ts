@@ -1,6 +1,6 @@
 import { and, count, eq, exists, inArray, min, sql, type SQL } from 'drizzle-orm';
 import { AppException } from '../../core/AppException';
-import { BaseCrudService, type AnySqliteDatabase } from '../../core/BaseCrudService';
+import { BaseCrudService } from '../../core/BaseCrudService';
 import type { Container } from '../../core/container';
 import { ideas, ideaTitleVariants, scriptVariants, type Idea } from '../../database/schema/ideas';
 import { ideaAttachments } from '../../database/schema/ideaAttachments';
@@ -10,6 +10,7 @@ import type { CreateIdeaDto, IdeaQuery } from '../Http/Requests/IdeaRequests';
 import { normalizeTag, tagColumns, TagService } from './TagService';
 import { FieldValueService } from './FieldValueService';
 import { AttachmentService } from './AttachmentService';
+import { assertWrite, atomicWrite, idsIn } from '../../database/atomicWrite';
 
 export type IdeaWithDetails = Idea & {
     titleVariants: string[];
@@ -48,15 +49,11 @@ export class IdeaService extends BaseCrudService<
 
     override async delete(idea: Idea) {
         const attachments = this.container.resolve(AttachmentService);
-        const removed = await this.db.transaction(async (db) => {
-            const files = await attachments.clearForIdeas(db, this.ownerId, idea.id);
-            const [deleted] = await db
-                .delete(ideas)
-                .where(this.whereForId(idea.id))
-                .returning({ id: ideas.id });
-            if (!deleted) throw AppException.resourceNotFound();
-            return files;
-        });
+        const [removed, [deleted]] = await this.db.batch([
+            attachments.clearForIdeas(this.db, this.ownerId, idea.id),
+            this.db.delete(ideas).where(this.whereForId(idea.id)).returning({ id: ideas.id }),
+        ]);
+        if (!deleted) throw AppException.resourceNotFound();
         await attachments.removeFiles(removed);
     }
 
@@ -176,7 +173,7 @@ export class IdeaService extends BaseCrudService<
         const firstMatches = this.db
             .select({ id: min(scriptVariants.id) })
             .from(scriptVariants)
-            .where(and(inArray(scriptVariants.ideaId, ideaIds), scriptFilter))
+            .where(and(idsIn(scriptVariants.ideaId, ideaIds), scriptFilter))
             .groupBy(scriptVariants.ideaId);
         const matches = await this.db
             .select({
@@ -200,12 +197,12 @@ export class IdeaService extends BaseCrudService<
         if (!items.length) return [];
         const ids = items.map(({ id }) => id);
         const [tagged, fieldValues, titles] = await Promise.all([
-            this.tagQuery().where(inArray(ideaTags.ideaId, ids)).orderBy(tags.normalizedName),
+            this.tagQuery().where(idsIn(ideaTags.ideaId, ids)).orderBy(tags.normalizedName),
             new FieldValueService(this.db, this.ownerId).list(ids),
             this.db
                 .select({ ideaId: ideaTitleVariants.ideaId, title: ideaTitleVariants.title })
                 .from(ideaTitleVariants)
-                .where(inArray(ideaTitleVariants.ideaId, ids))
+                .where(idsIn(ideaTitleVariants.ideaId, ids))
                 .orderBy(ideaTitleVariants.id),
         ]);
         const byIdea = new Map(items.map(({ id }) => [id, [] as Tag[]]));
@@ -222,17 +219,23 @@ export class IdeaService extends BaseCrudService<
 
     async setTags(ideaId: number, tagIds: number[]) {
         const uniqueIds = [...new Set(tagIds)];
-        await this.db.transaction(async (db) => {
-            const [idea] = await db
-                .select({ id: ideas.id })
-                .from(ideas)
-                .where(this.whereForId(ideaId));
-            if (!idea) throw AppException.resourceNotFound();
-            await new TagService(db, this.ownerId).requireOwned(uniqueIds);
-            await db.delete(ideaTags).where(eq(ideaTags.ideaId, ideaId));
-            if (uniqueIds.length)
-                await db.insert(ideaTags).values(uniqueIds.map((tagId) => ({ ideaId, tagId })));
-        });
+        const target = this.db.select({ id: ideas.id }).from(ideas).where(this.whereForId(ideaId));
+        const tagsOwned = new TagService(this.db, this.ownerId).allOwned(uniqueIds);
+        await atomicWrite(
+            this.db,
+            [
+                assertWrite(this.db, sql`${exists(target)} and ${tagsOwned}`),
+                this.db.delete(ideaTags).where(eq(ideaTags.ideaId, ideaId)),
+                ...(uniqueIds.length
+                    ? [
+                          this.db
+                              .insert(ideaTags)
+                              .values(uniqueIds.map((tagId) => ({ ideaId, tagId }))),
+                      ]
+                    : []),
+            ],
+            AppException.resourceNotFound,
+        );
         return this.show(ideaId);
     }
 
@@ -244,38 +247,48 @@ export class IdeaService extends BaseCrudService<
         return sql`${orderBy}, ${ideas.id} desc`;
     }
 
-    private async writeTitles(
-        db: AnySqliteDatabase,
-        ideaId: number,
-        primary: string,
-        titles: string[],
-    ) {
+    private titleRows(primary: string, titles: string[]) {
         const seen = new Set([titleKey(primary)]);
         const rows = [];
         for (const title of titles) {
             const normalizedTitle = titleKey(title);
             if (seen.has(normalizedTitle)) continue;
             seen.add(normalizedTitle);
-            rows.push({ ideaId, title, normalizedTitle });
+            rows.push({ title, normalizedTitle });
         }
-        await db.delete(ideaTitleVariants).where(eq(ideaTitleVariants.ideaId, ideaId));
-        if (rows.length) await db.insert(ideaTitleVariants).values(rows);
+        return rows;
+    }
+
+    private insertTitles(ideaId: number | SQL, rows: { title: string; normalizedTitle: string }[]) {
+        // Materialize the parent ID before inserting titles, since those inserts also create rowids.
+        return this.db.insert(ideaTitleVariants).select(sql`
+            with parent as materialized (select ${ideaId} as id)
+            select null, parent.id, json_extract(title.value, '$.title'),
+                json_extract(title.value, '$.normalizedTitle')
+            from parent cross join json_each(${JSON.stringify(rows)}) as title
+            order by title.key
+        `);
     }
 
     override async store({ titleVariants, ...dto }: CreateIdeaDto) {
-        const values = {
-            ...dto,
-            ownerId: this.ownerId,
-            titleSearch: dto.workingTitle.toLowerCase(),
-            premiseSearch: dto.premise?.toLowerCase(),
-        };
-        const [created] = titleVariants?.length
-            ? await this.db.transaction(async (db) => {
-                  const inserted = await db.insert(ideas).values(values).returning();
-                  await this.writeTitles(db, inserted[0].id, dto.workingTitle, titleVariants);
-                  return inserted;
-              })
-            : await this.db.insert(ideas).values(values).returning();
+        const insert = this.db
+            .insert(ideas)
+            .values({
+                ...dto,
+                ownerId: this.ownerId,
+                titleSearch: dto.workingTitle.toLowerCase(),
+                premiseSearch: dto.premise?.toLowerCase(),
+            })
+            .returning();
+        const titles = this.titleRows(dto.workingTitle, titleVariants ?? []);
+        if (!titles.length) {
+            const [created] = await insert;
+            return this.details(created);
+        }
+        const [[created]] = await this.db.batch([
+            insert,
+            this.insertTitles(sql`last_insert_rowid()`, titles),
+        ]);
         return this.details(created);
     }
 
@@ -290,25 +303,37 @@ export class IdeaService extends BaseCrudService<
         if (dto.workingTitle === undefined && titleVariants === undefined) {
             return super.update(idea, changes);
         }
+
+        const mainTitle = dto.workingTitle ?? idea.workingTitle;
         const where = this.whereForId(idea.id);
-        await this.db.transaction(async (db) => {
-            const [updated] = await db.update(ideas).set(changes).where(where).returning({
-                workingTitle: ideas.workingTitle,
-            });
-            if (!updated) throw AppException.resourceNotFound();
-            if (titleVariants !== undefined) {
-                await this.writeTitles(db, idea.id, updated.workingTitle, titleVariants);
-            } else {
-                await db
-                    .delete(ideaTitleVariants)
-                    .where(
-                        and(
-                            eq(ideaTitleVariants.ideaId, idea.id),
-                            eq(ideaTitleVariants.normalizedTitle, titleKey(updated.workingTitle)),
-                        ),
-                    );
-            }
-        });
+        const target = this.db
+            .select({ id: ideas.id })
+            .from(ideas)
+            .where(
+                and(
+                    where,
+                    dto.workingTitle === undefined
+                        ? eq(ideas.workingTitle, idea.workingTitle)
+                        : undefined,
+                ),
+            );
+        const titles = titleVariants === undefined ? [] : this.titleRows(mainTitle, titleVariants);
+        const removed = this.db
+            .delete(ideaTitleVariants)
+            .where(
+                and(
+                    eq(ideaTitleVariants.ideaId, idea.id),
+                    titleVariants === undefined
+                        ? eq(ideaTitleVariants.normalizedTitle, titleKey(mainTitle))
+                        : undefined,
+                ),
+            );
+        await atomicWrite(this.db, [
+            assertWrite(this.db, exists(target)),
+            this.db.update(ideas).set(changes).where(where),
+            removed,
+            ...(titles.length ? [this.insertTitles(idea.id, titles)] : []),
+        ]);
         return this.show(idea.id);
     }
 }
